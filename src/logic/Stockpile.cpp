@@ -72,7 +72,7 @@ void Stockpile::pickup(WorldItem& it) {
         it.taken = true;
         narrate_.sound("pick");
         narrate_.toast("FOUND: " + it.name);
-        narrate_.say(it.name == "Flight log" ? "ins_flight_log" : "ins_flight_recorder");
+        narrate_.say(it.name == "Flight log" ? "ins_flight_log" : "ins_flight_recorder", {});
         return;
     }
     if (!player_.carry().add(it.name)) {

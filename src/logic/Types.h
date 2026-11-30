@@ -40,3 +40,7 @@ struct RGB { uint8_t r = 0, g = 0, b = 0; };
 enum class PuzzleKind { None, Wire, Pipe, Tune, Sequence, Cut };
 
 enum class Tone { Info, Good, Warn, Bad };
+
+// Messages from the rules to the display side. The logic never draws or plays sound itself (NFR-12);
+// the play screen reads these events and reacts.
+enum class EventType { Sound, Toast, Message, OpenPanel, StartPuzzle, ActBanner, ZoneBanner, Shake, Flash, OpenTalk, OpenReactorConfirm, SaveGame, Storm, Ending };

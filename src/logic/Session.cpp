@@ -13,7 +13,7 @@ Session::Session(const DataStore& data)
       dialogue_(data.dialogue), pathfinder_(World::W, World::H),
       stock_(data, player_,
              Narrator{[this](const std::string& s) { sound(s); }, [this](const std::string& s) { toast(s); },
-                      [this](const std::string& s, Tone t) { message(s, t); }, [this](const std::string& s) { say(s); }}) {
+                      [this](const std::string& s, Tone t) { message(s, t); }, [this](const std::string& s, const std::vector<std::string>& args) { say(s, args); }}) {
     newRun();
 }
 

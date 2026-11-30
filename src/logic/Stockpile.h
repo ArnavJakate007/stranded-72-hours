@@ -24,7 +24,7 @@ struct Narrator {
     std::function<void(const std::string&)> sound;
     std::function<void(const std::string&)> toast;
     std::function<void(const std::string&, Tone)> message;
-    std::function<void(const std::string&)> say;   // queues a dialogue line by id
+    std::function<void(const std::string&, const std::vector<std::string>&)> say;   // queues a dialogue line by id, with optional substitution args
 };
 
 // What Kiran has collected and where everything else still is: scrap/cables/ice counters, tools,

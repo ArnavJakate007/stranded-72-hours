@@ -3,6 +3,7 @@
 #include "logic/PowerException.h"
 #include "logic/Session.h"
 #include "logic/Stockpile.h"
+#include "logic/StoryDirector.h"
 #include <cstdio>
 #include <string>
 
@@ -42,7 +43,7 @@ int main() {
             [&](const std::string& s) { narrated.push_back("sound:" + s); },
             [&](const std::string& s) { narrated.push_back("toast:" + s); },
             [&](const std::string& s, Tone) { narrated.push_back("msg:" + s); },
-            [&](const std::string& s) { narrated.push_back("say:" + s); },
+            [&](const std::string& s, const std::vector<std::string>&) { narrated.push_back("say:" + s); },
         };
         Stockpile stock(data, sp, narr);
         stock.reset();
@@ -85,6 +86,94 @@ int main() {
         auto nearestAfterMove = stock.itemTile("Cables");
         CHECK(nearestAfterMove.has_value() && nearestAfterMove->x == 50 && nearestAfterMove->y == 50,
               "itemTile re-targets after the player moves, proving it reads Player& live, not a stale copy");
+    }
+
+    std::puts("StoryDirector (standalone)");
+    {
+        World w;
+        w.generate();
+        Colony c(data.balance);
+        GameClock gc;
+        Pathfinder pf(World::W, World::H);
+        Player p(data.balance.geti("carry_slots"), [&data](const std::string& n) { return data.items.isHeavy(n) ? 2 : 1; });
+        Narrator stockNarr{[](const std::string&) {}, [](const std::string&) {}, [](const std::string&, Tone) {}, [](const std::string&, const std::vector<std::string>&) {}};
+        Stockpile stock(data, p, stockNarr);
+        stock.reset();
+        DialogueQueue dq(data.dialogue);
+
+        auto noopCallbacks = [] {
+            return StoryDirector::Callbacks{
+                Narrator{[](const std::string&) {}, [](const std::string&) {}, [](const std::string&, Tone) {}, [](const std::string&, const std::vector<std::string>&) {}},
+                [](EventType, const std::string&, Tone, int, const std::string&) {},
+                [] {}, [](int, bool) {}, [](float, const std::string&) {},
+                [](IVec, IVec) { return true; }, [](int) {}, [] { return false; }};
+        };
+
+        // --- reset() ---
+        {
+            StoryDirector story(c, w, p, gc, pf, stock, dq, data.balance, noopCallbacks());
+            story.reset();
+            CHECK(story.braces().size() == w.bracePoints().size() && !story.braces()[0], "reset sizes and clears braces");
+            CHECK(story.contactHour() == 0 && !story.flags().contact, "reset clears contactHour and flags");
+        }
+
+        // --- sealLeak's dialogue_.sayOnce fires once, not twice ---
+        {
+            dq.clear();
+            StoryDirector story(c, w, p, gc, pf, stock, dq, data.balance, noopCallbacks());
+            story.reset();
+            story.sealLeak(true);   // colony_.crew()[1] (Arjun) is idle by default after Colony::reset()
+            bool firstHadLine = !dq.empty();
+            if (!dq.empty()) dq.pop();
+            story.sealLeak(true);   // call again: a real sayOnce must not re-queue "hint_arjun"
+            CHECK(firstHadLine && dq.empty(), "sealLeak's hint_arjun fires via sayOnce, not say (no second line on repeat)");
+        }
+
+        // --- stormHits: reactor-on branch never calls recomputeUnits or touches main power ---
+        {
+            bool recomputed = false;
+            auto cb = noopCallbacks();
+            cb.recomputeUnits = [&] { recomputed = true; };
+            StoryDirector story(c, w, p, gc, pf, stock, dq, data.balance, cb);
+            story.reset();
+            story.flags().reactorOn = true;
+            story.stormHits();
+            CHECK(!recomputed && !c.mainPowerOut(), "stormHits: reactor already on skips the power-out branch");
+        }
+
+        // --- stormHits: no reactor, battery low -> mainPowerOut true, recomputeUnits called ---
+        {
+            bool recomputed = false;
+            auto cb = noopCallbacks();
+            cb.recomputeUnits = [&] { recomputed = true; };
+            StoryDirector story(c, w, p, gc, pf, stock, dq, data.balance, cb);
+            story.reset();   // flags().reactorOn is false, battery starts at 0 (below battery_safe_level)
+            story.stormHits();
+            CHECK(recomputed && c.mainPowerOut(), "stormHits: no reactor and low battery cuts main power");
+        }
+
+        // --- restartReactor("kiran") stops before flipping reactorOn if hurtKiran ends the run ---
+        {
+            auto cb = noopCallbacks();
+            cb.ended = [] { return true; };
+            StoryDirector story(c, w, p, gc, pf, stock, dq, data.balance, cb);
+            story.reset();
+            story.restartReactor("kiran");
+            CHECK(!story.flags().reactorOn, "restartReactor stops before setting reactorOn when hurtKiran ends the run");
+        }
+
+        // --- waitForWindow() stops ticking as soon as the injected `ended` callback goes true ---
+        {
+            int tickCount = 0;
+            gc.reset(0.0f, true);   // hour 0, running; GameClock::WINDOWS[0] == 8, so skipTo(8.02) would tick hours 1..8
+            p.teleport({50, 30});   // a base-interior tile: keeps waitForWindow's outside()-suit-cost branch out of play
+            auto cb = noopCallbacks();
+            cb.tickHour = [&](int) { ++tickCount; };
+            cb.ended = [&] { return tickCount >= 3; };
+            StoryDirector story(c, w, p, gc, pf, stock, dq, data.balance, cb);
+            story.waitForWindow();
+            CHECK(tickCount == 3, "waitForWindow stops at the tick where ended() first goes true, not all 8 hours to the window");
+        }
     }
 
     Session s(data);

@@ -9,6 +9,7 @@
 #include "logic/Rng.h"
 #include "logic/SaveManager.h"
 #include "logic/Stockpile.h"
+#include "logic/StoryDirector.h"
 #include "logic/World.h"
 #include <deque>
 #include <functional>
@@ -16,10 +17,6 @@
 #include <optional>
 #include <set>
 #include <vector>
-
-// Messages from the rules to the display side. The logic never draws or plays sound itself (NFR-12);
-// the play screen reads these events and reacts.
-enum class EventType { Sound, Toast, Message, OpenPanel, StartPuzzle, ActBanner, ZoneBanner, Shake, Flash, OpenTalk, OpenReactorConfirm, SaveGame, Storm, Ending };
 
 struct SessionEvent {
     EventType type;
@@ -43,19 +40,6 @@ struct Interaction {
 struct TalkOption {
     std::string label;
     std::function<void()> run;
-};
-
-struct StoryFlags {
-    bool oxygenOnce = false, sealantTaken = false, transmitterTaken = false, antenna = false, contact = false;
-    bool generator = false, suitWarned = false, healthWarned = false;
-    bool act3 = false, act4 = false;
-    bool podLanded = false, podOpened = false;
-    bool purifierOnce = false, hatchCut = false, coilInstalled = false;
-    bool greenhouseCovered = false, firstMeal = false, reactorOn = false;
-    bool stormWarned = false, stormPassed = false;
-    bool report32 = false, report32Met = false, report56 = false, report56Met = false;
-    bool shuttleGuided = false, hanaPlotted = false, grace = false;
-    bool waterReserve = false;   // the Storage water barrels, opened once
 };
 
 struct EndSummary {

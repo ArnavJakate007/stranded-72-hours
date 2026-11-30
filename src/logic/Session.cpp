@@ -10,7 +10,10 @@ using namespace session_detail;
 Session::Session(const DataStore& data)
     : data_(data), bal_(data.balance), colony_(data.balance),
       player_(data.balance.geti("carry_slots"), [&data](const std::string& n) { return data.items.isHeavy(n) ? 2 : 1; }),
-      dialogue_(data.dialogue), pathfinder_(World::W, World::H) {
+      dialogue_(data.dialogue), pathfinder_(World::W, World::H),
+      stock_(data, player_,
+             Narrator{[this](const std::string& s) { sound(s); }, [this](const std::string& s) { toast(s); },
+                      [this](const std::string& s, Tone t) { message(s, t); }, [this](const std::string& s) { say(s); }}) {
     newRun();
 }
 
@@ -24,12 +27,7 @@ void Session::resetCore() {
     dialogue_.clear();
     weakWarned_.clear();
     puzzleFails_.clear();
-    items_.clear();
-    for (const Spawn& s : kSpawns) items_.push_back({s.name, {s.x, s.y}, false});
-    cargo_.clear();
-    tools_.clear();
-    story_.clear();
-    scrap_ = cables_ = ice_ = 0;
+    stock_.reset();
     flags_ = StoryFlags{};
     braced_.assign(world_.bracePoints().size(), false);
     lit_.assign(world_.lightMounts().size(), false);
@@ -53,30 +51,12 @@ void Session::newRun() {
     emit(EventType::SaveGame);
 }
 
-std::optional<IVec> Session::itemTile(const std::string& name) const {
-    std::optional<IVec> best;
-    int bestD = 1 << 30;
-    for (const WorldItem& it : items_)
-        if (it.name == name && !it.taken && manhattan(it.tile, player_.tile()) < bestD) {
-            bestD = manhattan(it.tile, player_.tile());
-            best = it.tile;
-        }
-    return best;
-}
-
 int Session::lightsPlaced() const { return static_cast<int>(std::count(lit_.begin(), lit_.end(), true)); }
 
 // Hana can talk the shuttle down only if she is alive, back at the base, and has plotted the descent.
 bool Session::hanaCanGuide() const {
     const CrewMember& h = hana();
     return h.alive() && h.state() != CrewState::Missing && h.state() != CrewState::Following && flags_.hanaPlotted;
-}
-
-// Where the arrow should point while a build is short of materials: the nearest scrap or cable.
-std::optional<IVec> Session::materialTarget(int scrapNeed, int cableNeed, std::optional<IVec> fallback) const {
-    if (scrap_ < scrapNeed) if (auto t = itemTile("Scrap")) return t;
-    if (cables_ < cableNeed) if (auto t = itemTile("Cables")) return t;
-    return fallback;
 }
 
 void Session::debugSkipTo(float hour) {
@@ -290,7 +270,7 @@ void Session::onArrive() {
             toast("SUIT REFILLED");
             zone_ = nullptr;
             auto stored = player_.carry().takeAllExcept([](const std::string& n) { return n == "Transmitter" || n == "Generator coil"; });
-            for (const std::string& n : stored) cargo_[n]++;
+            for (const std::string& n : stored) stock_.addCargo(n);
             if (!stored.empty()) message("Stored in base cargo: " + joinList(stored) + ".", Tone::Good);
         }
         if (hana().state() == CrewState::Following && world_.roomAt(t.x, t.y) == "medical") deliverHana();
@@ -300,65 +280,8 @@ void Session::onArrive() {
 
 // ---------------------------------------------------------------- items and inventory
 
-bool Session::has(const std::string& item) const {
-    auto it = cargo_.find(item);
-    return player_.carry().contains(item) || (it != cargo_.end() && it->second > 0);
-}
-
-bool Session::takeItem(const std::string& name) {
-    if (player_.carry().remove(name)) return true;
-    auto it = cargo_.find(name);
-    if (it != cargo_.end() && it->second > 0) {
-        --it->second;
-        return true;
-    }
-    return false;
-}
-
-bool Session::heavyLoad() const {
-    for (const std::string& n : player_.carry().items())
-        if (data_.items.isHeavy(n)) return true;
-    return false;
-}
-
 bool Session::transmitterReadyToBuild() const {
-    return has("Antenna dish") && has("Amplifier") && has("Large power cell") && scrap_ >= 2;
-}
-
-void Session::pickup(WorldItem& it) {
-    if (it.name == "Scrap" || it.name == "Cables" || it.name == "Ice") {
-        (it.name == "Scrap" ? scrap_ : it.name == "Cables" ? cables_ : ice_)++;
-        it.taken = true;
-        sound("pick");
-        toast("+1 " + it.name);
-        return;
-    }
-    if (it.name == "Thermal layer") {
-        tools_.insert(it.name);
-        it.taken = true;
-        sound("pick");
-        toast("GOT THERMAL LAYER");
-        message("No more cold damage in deep zones.", Tone::Good);
-        return;
-    }
-    if (it.name == "Flight log" || it.name == "Flight recorder") {
-        story_.insert(it.name);
-        it.taken = true;
-        sound("pick");
-        toast("FOUND: " + it.name);
-        say(it.name == "Flight log" ? "ins_flight_log" : "ins_flight_recorder");
-        return;
-    }
-    if (!player_.carry().add(it.name)) {
-        int need = player_.carry().sizeOf(it.name);
-        message("Hands full: " + it.name + " needs " + std::to_string(need) + " slot" + (need > 1 ? "s" : "") + ". Walk into the base to store items.", Tone::Bad);
-        sound("buzz");
-        return;
-    }
-    it.taken = true;
-    sound("pick");
-    toast("GOT " + it.name);
-    if (data_.items.isHeavy(it.name)) message("Heavy part: you walk slower.", Tone::Warn);
+    return has("Antenna dish") && has("Amplifier") && has("Large power cell") && stock_.scrap() >= 2;
 }
 
 // ---------------------------------------------------------------- collision
@@ -373,7 +296,7 @@ const CrewMember* Session::npcAt(IVec t) const {
 }
 
 const WorldItem* Session::itemAt(IVec t) const {
-    for (const WorldItem& it : items_)
+    for (const WorldItem& it : stock_.items())
         if (!it.taken && it.tile == t) return &it;
     return nullptr;
 }

@@ -115,13 +115,13 @@ public:
     bool goalWantsPowerPanel() const { return urgent().panel; }   // flash the Power Panel button
     int reportTarget() const;                                      // colony health HALCYON expects at the reports
     DialogueQueue& dialogue() { return dialogue_; }
-    const std::vector<WorldItem>& items() const { return items_; }
-    const std::map<std::string, int>& cargo() const { return cargo_; }
-    int scrap() const { return scrap_; }
-    int cables() const { return cables_; }
-    int ice() const { return ice_; }
-    bool hasTool(const std::string& t) const { return tools_.count(t) > 0; }
-    const std::set<std::string>& storyItems() const { return story_; }
+    const std::vector<WorldItem>& items() const { return stock_.items(); }
+    const std::map<std::string, int>& cargo() const { return stock_.cargo(); }
+    int scrap() const { return stock_.scrap(); }
+    int cables() const { return stock_.cables(); }
+    int ice() const { return stock_.ice(); }
+    bool hasTool(const std::string& t) const { return stock_.hasTool(t); }
+    const std::set<std::string>& storyItems() const { return stock_.storyItems(); }
     const StoryFlags& flags() const { return flags_; }
     const std::vector<bool>& braces() const { return braced_; }
     const std::vector<bool>& lights() const { return lit_; }
@@ -130,12 +130,12 @@ public:
     int stormWarningHour() const { return flags_.report32 && !flags_.report32Met ? 47 : 44; }
     const Zone* currentZone() const { return zone_; }
     bool outside() const { return world_.roomAt(player_.tile().x, player_.tile().y) == "out"; }
-    bool heavyLoad() const;
-    bool has(const std::string& item) const;
+    bool heavyLoad() const { return stock_.heavyLoad(); }
+    bool has(const std::string& item) const { return stock_.has(item); }
     bool transmitterReadyToBuild() const;
-    bool purifierReady() const { return ice_ >= 3 && scrap_ >= 2 && cables_ >= 1; }
-    bool greenhouseReady() const { return has("Seeds") && scrap_ >= 2 && cables_ >= 1; }
-    bool beaconReady() const { return has("Nav computer") && scrap_ >= 3 && cables_ >= 2; }
+    bool purifierReady() const { return stock_.ice() >= 3 && stock_.scrap() >= 2 && stock_.cables() >= 1; }
+    bool greenhouseReady() const { return has("Seeds") && stock_.scrap() >= 2 && stock_.cables() >= 1; }
+    bool beaconReady() const { return has("Nav computer") && stock_.scrap() >= 3 && stock_.cables() >= 2; }
     bool hanaCanGuide() const;
     CrewMember& hana() { return colony_.crew()[3]; }
     const CrewMember& hana() const { return colony_.crew()[3]; }
@@ -189,11 +189,8 @@ private:
     void perform(const Interaction& a, IVec target, bool automatic);
     void startPuzzle(PuzzleKind kind, int difficulty, std::function<void()> onSolved, const std::string& label, float timeLimit = 0);
     void interactFront();
-    void pickup(WorldItem& it);
-    bool takeItem(const std::string& name);
     void endGame(const std::string& code, const std::string& reason = "");
     void finishRescue();
-    std::optional<IVec> itemTile(const std::string& name) const;
     void recomputeUnits();
     void addTrust(int weight, bool byCrew);
 
@@ -223,7 +220,6 @@ private:
     void assignJob(CrewMember& c, const std::string& job);
     void jobFinished(CrewMember& c, const std::string& job);
     Interaction cutAction(const std::string& label, std::function<void()> onCut);
-    std::optional<IVec> materialTarget(int scrapNeed, int cableNeed, std::optional<IVec> fallback) const;
     std::string reactorLabel(int hours) const {
         return "Restart the reactor (" + std::to_string(hours) + "h, " + (has("Medical stock") ? "uses the medical stock)" : "FATAL radiation without medical stock)");
     }
@@ -237,10 +233,7 @@ private:
     DialogueQueue dialogue_;
     QuestLog quests_;
     Pathfinder pathfinder_;
-    std::vector<WorldItem> items_;
-    std::map<std::string, int> cargo_;
-    std::set<std::string> tools_, story_;
-    int scrap_ = 0, cables_ = 0, ice_ = 0;
+    Stockpile stock_;
     StoryFlags flags_;
     std::vector<bool> braced_, lit_, padCleared_;
     const Zone* zone_ = nullptr;

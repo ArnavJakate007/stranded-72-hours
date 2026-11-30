@@ -51,7 +51,7 @@ std::vector<std::pair<std::string, std::string>> Session::tasksFor(const CrewMem
     std::vector<std::pair<std::string, std::string>> out;
     if (!c.idle()) return out;
     bool reactorJob = !flags_.reactorOn && (colony_.mainPowerOut() || flags_.stormWarned) && flags_.hatchCut;
-    bool freeBrace = std::count(braced_.begin(), braced_.end(), false) > 0 && scrap_ >= 2 && flags_.contact;
+    bool freeBrace = std::count(braced_.begin(), braced_.end(), false) > 0 && stock_.scrap() >= 2 && flags_.contact;
     if (c.id() == "arjun") {
         if (has("Sealant") && !colony_.leakSealed()) out.push_back({"Seal the oxygen leak (2h)", "leak"});
         if (purifierReady() && !colony_.system("purifier")->built()) out.push_back({"Build the purifier (2h)", "purifier"});
@@ -81,8 +81,8 @@ void Session::assignJob(CrewMember& c, const std::string& job) {
     // right skill: 2 hours; wrong skill: 4 hours with a 25% mistake chance (PRD G7)
     int hours = bal_.geti("crew_task_hours") * (rightSkill(c.id(), job) ? 1 : 2);
     c.assign(job, hours);
-    if (job == "leak") takeItem("Sealant");
-    if (job == "brace") scrap_ -= 2;
+    if (job == "leak") stock_.takeItem("Sealant");
+    if (job == "brace") stock_.addScrap(-2);
     sound("click");
     message(c.name() + " is on it: " + std::to_string(hours) + " hours.", Tone::Good);
     say("assign_" + c.id());
@@ -124,7 +124,7 @@ void Session::jobFinished(CrewMember& c, const std::string& job) {
     } else if (job == "reactor") {
         c.changeHp(-bal_.get("reactor_damage"));
         if (c.alive() && has("Medical stock")) {
-            takeItem("Medical stock");
+            stock_.takeItem("Medical stock");
             say("reactor_crew_ok", {c.name()});
         } else if (c.alive()) {
             c.changeHp(-c.hp());   // untreated radiation is fatal

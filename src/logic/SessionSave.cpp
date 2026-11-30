@@ -42,15 +42,15 @@ SaveData Session::snapshot() const {
         d.setNum("crew_" + c.id() + "_left", static_cast<float>(c.hoursLeft()));
     }
     d.set("carry", joinList(std::vector<std::string>(player_.carry().items().begin(), player_.carry().items().end())));
-    for (const auto& kv : cargo_) d.setNum("cargo_" + kv.first, static_cast<float>(kv.second));
-    d.setNum("scrap", static_cast<float>(scrap_));
-    d.setNum("cables", static_cast<float>(cables_));
-    d.setNum("ice", static_cast<float>(ice_));
-    d.set("tools", joinList(std::vector<std::string>(tools_.begin(), tools_.end())));
-    d.set("story", joinList(std::vector<std::string>(story_.begin(), story_.end())));
+    for (const auto& kv : stock_.cargo()) d.setNum("cargo_" + kv.first, static_cast<float>(kv.second));
+    d.setNum("scrap", static_cast<float>(stock_.scrap()));
+    d.setNum("cables", static_cast<float>(stock_.cables()));
+    d.setNum("ice", static_cast<float>(stock_.ice()));
+    d.set("tools", joinList(std::vector<std::string>(stock_.tools().begin(), stock_.tools().end())));
+    d.set("story", joinList(std::vector<std::string>(stock_.storyItems().begin(), stock_.storyItems().end())));
     std::vector<std::string> taken;
-    for (size_t i = 0; i < items_.size(); ++i)
-        if (items_[i].taken) taken.push_back(std::to_string(i));
+    for (size_t i = 0; i < stock_.items().size(); ++i)
+        if (stock_.items()[i].taken) taken.push_back(std::to_string(i));
     d.set("items_taken", joinList(taken));
     d.set("braced", bools(braced_));
     d.set("lit", bools(lit_));
@@ -121,15 +121,15 @@ void Session::loadFrom(const SaveData& d) {
     }
     for (const std::string& n : splitList(d.get("carry"))) player_.carry().add(n);
     for (const auto& kv : d.all())
-        if (kv.first.rfind("cargo_", 0) == 0) cargo_[kv.first.substr(6)] += static_cast<int>(d.num(kv.first));
-    scrap_ = static_cast<int>(d.num("scrap"));
-    cables_ = static_cast<int>(d.num("cables"));
-    ice_ = static_cast<int>(d.num("ice"));
-    for (const std::string& t : splitList(d.get("tools"))) tools_.insert(t);
-    for (const std::string& s : splitList(d.get("story"))) story_.insert(s);
+        if (kv.first.rfind("cargo_", 0) == 0) stock_.addCargo(kv.first.substr(6), static_cast<int>(d.num(kv.first)));
+    stock_.addScrap(static_cast<int>(d.num("scrap")));
+    stock_.addCables(static_cast<int>(d.num("cables")));
+    stock_.addIce(static_cast<int>(d.num("ice")));
+    for (const std::string& t : splitList(d.get("tools"))) stock_.addTool(t);
+    for (const std::string& s : splitList(d.get("story"))) stock_.addStoryItem(s);
     for (const std::string& i : splitList(d.get("items_taken"))) {
         size_t k = static_cast<size_t>(std::stoi(i));
-        if (k < items_.size()) items_[k].taken = true;
+        if (k < stock_.items().size()) stock_.items()[k].taken = true;
     }
     if (hana().state() != CrewState::Missing)
         for (const IVec& t : world_.debris()) world_.clearSolid(t.x, t.y);

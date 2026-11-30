@@ -51,6 +51,7 @@ public:
     void addIce(int delta) { ice_ += delta; }
     bool hasTool(const std::string& t) const { return tools_.count(t) > 0; }
     void addTool(const std::string& t) { tools_.insert(t); }
+    const std::set<std::string>& tools() const { return tools_; }
     const std::set<std::string>& storyItems() const { return story_; }
     void addStoryItem(const std::string& s) { story_.insert(s); }
     const std::map<std::string, int>& cargo() const { return cargo_; }

@@ -17,7 +17,7 @@ void Session::buildQuests() {
     auto commsBuilt = [this] { return colony_.system("comms")->built(); };
 
     // ---- Act 1: Dark
-    add(1, txt("Find the power cell in Storage (south-east room)."), [this] { return colony_.powered() || has("Power cell"); }, [this] { return itemTile("Power cell"); });
+    add(1, txt("Find the power cell in Storage (south-east room)."), [this] { return colony_.powered() || has("Power cell"); }, [this] { return stock_.itemTile("Power cell"); });
     add(1, txt("Bring the cell to the Power Core (west room)."), [this] { return colony_.powered(); }, fixed({43, 34}));
     add(1, txt("Open the Power Panel. Switch OXYGEN on."), [this] { return flags_.oxygenOnce; }, fixed({43, 35}));
     add(1, txt("Get sealant from the Medical Bay cabinet."), [this] { return flags_.sealantTaken; }, fixed({58, 27}));
@@ -32,15 +32,15 @@ void Session::buildQuests() {
     add(1, txt("Hana is missing. Take the cutter from Storage."), [this] { return hasTool("Cutter") || hana().state() != CrewState::Missing; }, fixed({55, 37}));
     add(1, txt("Follow Hana's beacon to the Wreck Field (SE)."), [this] { return hana().state() != CrewState::Missing; }, fixed(World::HANA_TRAP));
     add(1, txt("Bring Hana to the Medical Bay. She follows you."), [this] { return hana().state() != CrewState::Missing && hana().state() != CrewState::Following; }, fixed({57, 30}));
-    add(1, txt("Find the trauma kit in the ARK-7 cargo bay."), [this] { return colony_.kitGiven() || has("Trauma kit") || !hana().alive(); }, [this] { return itemTile("Trauma kit"); });
+    add(1, txt("Find the trauma kit in the ARK-7 cargo bay."), [this] { return colony_.kitGiven() || has("Trauma kit") || !hana().alive(); }, [this] { return stock_.itemTile("Trauma kit"); });
     add(1, txt("Give Elena the trauma kit. Keep MEDICAL on."), [this] { return colony_.kitGiven() || !hana().alive(); }, fixed({56, 30}));
 
     // ---- Act 2: The Signal
-    add(2, txt("Get the antenna dish from the ARK-7 cargo bay."), [this, commsBuilt] { return commsBuilt() || has("Antenna dish"); }, [this] { return itemTile("Antenna dish"); });
-    add(2, txt("Find the amplifier in the Ice Cave (west)."), [this, commsBuilt] { return commsBuilt() || has("Amplifier"); }, [this] { return itemTile("Amplifier"); });
-    add(2, txt("Find the large power cell, deep in the Ice Cave."), [this, commsBuilt] { return commsBuilt() || has("Large power cell"); }, [this] { return itemTile("Large power cell"); });
-    add(2, [this] { return "Pick up scrap for the frame: " + std::to_string(std::min(2, scrap_)) + " of 2."; },
-        [this, commsBuilt] { return commsBuilt() || scrap_ >= 2; }, [this] { return itemTile("Scrap"); });
+    add(2, txt("Get the antenna dish from the ARK-7 cargo bay."), [this, commsBuilt] { return commsBuilt() || has("Antenna dish"); }, [this] { return stock_.itemTile("Antenna dish"); });
+    add(2, txt("Find the amplifier in the Ice Cave (west)."), [this, commsBuilt] { return commsBuilt() || has("Amplifier"); }, [this] { return stock_.itemTile("Amplifier"); });
+    add(2, txt("Find the large power cell, deep in the Ice Cave."), [this, commsBuilt] { return commsBuilt() || has("Large power cell"); }, [this] { return stock_.itemTile("Large power cell"); });
+    add(2, [this] { return "Pick up scrap for the frame: " + std::to_string(std::min(2, stock_.scrap())) + " of 2."; },
+        [this, commsBuilt] { return commsBuilt() || stock_.scrap() >= 2; }, [this] { return stock_.itemTile("Scrap"); });
     add(2,
         [this] {
             const CrewMember& m = colony_.crew()[0];
@@ -63,31 +63,31 @@ void Session::buildQuests() {
         [this] { return flags_.contact; }, fixed(World::ANTENNA));
 
     // ---- Act 3: Holding On
-    add(3, [this] { return "Bring 3 ice from the Ice Cave entrance: " + std::to_string(std::min(3, ice_)) + " of 3."; },
-        [this] { return ice_ >= 3 || colony_.system("purifier")->built(); }, [this] { return itemTile("Ice"); });
+    add(3, [this] { return "Bring 3 ice from the Ice Cave entrance: " + std::to_string(std::min(3, stock_.ice())) + " of 3."; },
+        [this] { return stock_.ice() >= 3 || colony_.system("purifier")->built(); }, [this] { return stock_.itemTile("Ice"); });
     add(3,
         [this] {
             const CrewMember& a = colony_.crew()[1];
             if (a.job() == "purifier") return "Arjun is building the purifier: " + std::to_string(a.hoursLeft()) + "h left.";
-            if (scrap_ < 2 || cables_ < 1) return "Purifier needs scrap " + std::to_string(scrap_) + "/2, cable " + std::to_string(cables_) + "/1. Follow the arrow.";
+            if (stock_.scrap() < 2 || stock_.cables() < 1) return "Purifier needs scrap " + std::to_string(stock_.scrap()) + "/2, cable " + std::to_string(stock_.cables()) + "/1. Follow the arrow.";
             return std::string("Build the purifier in Storage, or ask Arjun.");
         },
         [this] { return colony_.system("purifier")->built(); },
-        [this]() -> std::optional<IVec> { if (colony_.crew()[1].job() == "purifier") return std::nullopt; return materialTarget(2, 1, IVec{57, 40}); });
+        [this]() -> std::optional<IVec> { if (colony_.crew()[1].job() == "purifier") return std::nullopt; return stock_.materialTarget(2, 1, IVec{57, 40}); });
     add(3, txt("Power the PURIFIER to refill the water."), [this] { return flags_.purifierOnce; }, fixed({43, 35}));
-    add(3, txt("Get the seeds from the ARK-7 cargo bay."), [this] { return has("Seeds") || colony_.system("greenhouse")->built(); }, [this] { return itemTile("Seeds"); });
+    add(3, txt("Get the seeds from the ARK-7 cargo bay."), [this] { return has("Seeds") || colony_.system("greenhouse")->built(); }, [this] { return stock_.itemTile("Seeds"); });
     add(3,
         [this] {
             const CrewMember& e = colony_.crew()[2];
             if (e.job() == "greenhouse") return "Elena is planting the greenhouse: " + std::to_string(e.hoursLeft()) + "h left.";
-            if (scrap_ < 2 || cables_ < 1) return "Greenhouse needs scrap " + std::to_string(scrap_) + "/2, cable " + std::to_string(cables_) + "/1. Follow the arrow.";
+            if (stock_.scrap() < 2 || stock_.cables() < 1) return "Greenhouse needs scrap " + std::to_string(stock_.scrap()) + "/2, cable " + std::to_string(stock_.cables()) + "/1. Follow the arrow.";
             return std::string("Plant the greenhouse with the seeds, or ask Elena.");
         },
         [this] { return colony_.system("greenhouse")->built(); },
-        [this]() -> std::optional<IVec> { if (colony_.crew()[2].job() == "greenhouse") return std::nullopt; return materialTarget(2, 1, IVec{56, 33}); });
+        [this]() -> std::optional<IVec> { if (colony_.crew()[2].job() == "greenhouse") return std::nullopt; return stock_.materialTarget(2, 1, IVec{56, 33}); });
     add(3, txt("Cut into the reactor room (deep Wreck Field)."), [this] { return flags_.hatchCut; }, fixed({92, 58}));
     add(3, txt("Carry the generator coil to the Power Core."), [this] { return flags_.coilInstalled; },
-        [this]() -> std::optional<IVec> { if (has("Generator coil")) return IVec{43, 34}; return itemTile("Generator coil"); });
+        [this]() -> std::optional<IVec> { if (has("Generator coil")) return IVec{43, 34}; return stock_.itemTile("Generator coil"); });
     add(3,
         [this] {
             int b = static_cast<int>(std::count(braced_.begin(), braced_.end(), true));
@@ -96,7 +96,7 @@ void Session::buildQuests() {
         [this] { return flags_.stormPassed || (std::count(braced_.begin(), braced_.end(), true) == 2 && (flags_.greenhouseCovered || !colony_.system("greenhouse")->built())); },
         [this]() -> std::optional<IVec> {
             for (size_t i = 0; i < braced_.size(); ++i)
-                if (!braced_[i]) return materialTarget(2, 0, world_.bracePoints()[i]);
+                if (!braced_[i]) return stock_.materialTarget(2, 0, world_.bracePoints()[i]);
             return IVec{56, 33};
         });
     add(3,
@@ -112,21 +112,21 @@ void Session::buildQuests() {
         [this] { return flags_.stormPassed && colony_.damaged().empty(); }, fixed({43, 34}));
 
     // ---- Act 4: The Light
-    add(4, txt("Find the nav computer east of the ARK-7 wreck."), [this] { return has("Nav computer") || colony_.system("beacon")->built(); }, [this] { return itemTile("Nav computer"); });
+    add(4, txt("Find the nav computer east of the ARK-7 wreck."), [this] { return has("Nav computer") || colony_.system("beacon")->built(); }, [this] { return stock_.itemTile("Nav computer"); });
     add(4,
         [this] {
             int needCables = 2 + static_cast<int>(std::count(lit_.begin(), lit_.end(), false));
             if (!world_.gateOpen()) {
-                if (scrap_ < 3 || cables_ < needCables)
-                    return "Gate opens at H60. Meanwhile gather scrap " + std::to_string(scrap_) + "/3, cables " + std::to_string(cables_) + "/" + std::to_string(needCables) + ".";
+                if (stock_.scrap() < 3 || stock_.cables() < needCables)
+                    return "Gate opens at H60. Meanwhile gather scrap " + std::to_string(stock_.scrap()) + "/3, cables " + std::to_string(stock_.cables()) + "/" + std::to_string(needCables) + ".";
                 return std::string("The Landing Zone gate opens at Hour 60, sooner if the Hour 56 report goes well.");
             }
-            return "Build the beacon at the Landing Zone (scrap " + std::to_string(scrap_) + "/3, cables " + std::to_string(cables_) + "/2).";
+            return "Build the beacon at the Landing Zone (scrap " + std::to_string(stock_.scrap()) + "/3, cables " + std::to_string(stock_.cables()) + "/2).";
         },
         [this] { return colony_.system("beacon")->built(); },
         [this]() -> std::optional<IVec> {
             int needCables = world_.gateOpen() ? 2 : 2 + static_cast<int>(std::count(lit_.begin(), lit_.end(), false));
-            auto t = materialTarget(3, needCables, world_.gateOpen() ? std::optional<IVec>(World::BEACON_SITE) : std::nullopt);
+            auto t = stock_.materialTarget(3, needCables, world_.gateOpen() ? std::optional<IVec>(World::BEACON_SITE) : std::nullopt);
             return t;
         });
     add(4,
@@ -141,7 +141,7 @@ void Session::buildQuests() {
         [this] { return lightsPlaced() == 6; },
         [this]() -> std::optional<IVec> {
             for (size_t i = 0; i < lit_.size(); ++i)
-                if (!lit_[i]) return materialTarget(0, 1, world_.lightMounts()[i]);
+                if (!lit_[i]) return stock_.materialTarget(0, 1, world_.lightMounts()[i]);
             return std::nullopt;
         });
     add(4,

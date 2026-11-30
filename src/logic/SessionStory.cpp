@@ -80,7 +80,7 @@ void Session::tickHour(int h) {
             {std::to_string(h + 4), fmt0(health), std::to_string(reportTarget())});
     }
     // a nudge toward the Truth Epilogue
-    if (flags_.contact && h == 30 && !story_.count("Flight recorder"))
+    if (flags_.contact && h == 30 && !stock_.storyItems().count("Flight recorder"))
         say(hana().alive() && hana().state() != CrewState::Missing ? "hana_recorder" : "maya_recorder");
     // autosave every 4 game hours (the menu's Continue and the end screen's Load last save use it)
     // only when it is safe: Kiran inside, Hana not trailing behind him, no storm raging
@@ -189,7 +189,7 @@ void Session::stormEnds() {
 // ---------------------------------------------------------------- story actions
 
 void Session::restorePower() {
-    takeItem("Power cell");
+    stock_.takeItem("Power cell");
     colony_.setPowered(true);
     recomputeUnits();
     clock_.setRunning(true);
@@ -207,14 +207,14 @@ void Session::sealLeak(bool byKiran) {
     sound("ok");
     toast("LEAK SEALED");
     if (byKiran) {
-        takeItem("Sealant");
+        stock_.takeItem("Sealant");
         if (colony_.crew()[1].idle()) dialogue_.sayOnce("hint_arjun");
     }
 }
 
 void Session::buildTransmitter(bool byKiran) {
-    for (const char* n : {"Antenna dish", "Amplifier", "Large power cell"}) takeItem(n);
-    scrap_ -= 2;
+    for (const char* n : {"Antenna dish", "Amplifier", "Large power cell"}) stock_.takeItem(n);
+    stock_.addScrap(-2);
     colony_.build("comms");
     colony_.setTransmitter(0);
     addTrust(2, !byKiran);
@@ -243,7 +243,7 @@ void Session::deliverHana() {
 }
 
 void Session::giveKit() {
-    takeItem("Trauma kit");
+    stock_.takeItem("Trauma kit");
     colony_.setKitGiven(true);
     sound("ok");
     toast("HANA STABILIZING");
@@ -302,7 +302,7 @@ void Session::contactMade() {
 
 void Session::openPod() {
     flags_.podOpened = true;
-    cargo_["Medical stock"]++;
+    stock_.addCargo("Medical stock");
     player_.setSuitMax(125);
     player_.setSuit(player_.suit() + 25);
     colony_.addBattery(40);
@@ -312,9 +312,9 @@ void Session::openPod() {
 }
 
 void Session::buildPurifier(bool byKiran) {
-    ice_ -= 3;
-    scrap_ -= 2;
-    cables_ -= 1;
+    stock_.addIce(-3);
+    stock_.addScrap(-2);
+    stock_.addCables(-1);
     colony_.build("purifier");
     addTrust(1, !byKiran);
     sound("ok");
@@ -323,9 +323,9 @@ void Session::buildPurifier(bool byKiran) {
 }
 
 void Session::buildGreenhouse(bool byKiran) {
-    takeItem("Seeds");
-    scrap_ -= 2;
-    cables_ -= 1;
+    stock_.takeItem("Seeds");
+    stock_.addScrap(-2);
+    stock_.addCables(-1);
     colony_.build("greenhouse");
     colony_.setGreenhouseGrow(0);
     addTrust(1, !byKiran);
@@ -342,7 +342,7 @@ void Session::coverGreenhouse(bool byKiran) {
 }
 
 void Session::placeBrace(int index, bool byKiran) {
-    if (byKiran) scrap_ -= 2;
+    if (byKiran) stock_.addScrap(-2);
     braced_[index] = true;
     addTrust(2, !byKiran);
     sound("ok");
@@ -350,7 +350,7 @@ void Session::placeBrace(int index, bool byKiran) {
 }
 
 void Session::installCoil() {
-    takeItem("Generator coil");
+    stock_.takeItem("Generator coil");
     flags_.coilInstalled = true;
     recomputeUnits();
     sound("hum");
@@ -384,9 +384,9 @@ void Session::repairNext(bool byKiran) {
 }
 
 void Session::buildBeacon() {
-    takeItem("Nav computer");
-    scrap_ -= 3;
-    cables_ -= 2;
+    stock_.takeItem("Nav computer");
+    stock_.addScrap(-3);
+    stock_.addCables(-2);
     colony_.build("beacon");
     sound("hum");
     toast("BEACON BUILT");
@@ -414,8 +414,8 @@ void Session::endGame(const std::string& code, const std::string& reason) {
         if (s->built()) ++summary_.systemsBuilt;
     summary_.trustPercent = colony_.trustPercent();
     // the recorder is the proof; Hana's account (or the flight log) backs it up at the inquiry
-    summary_.truth = story_.count("Flight recorder") > 0 &&
-                     ((hana().alive() && hana().state() != CrewState::Missing) || story_.count("Flight log") > 0);
+    summary_.truth = stock_.storyItems().count("Flight recorder") > 0 &&
+                     ((hana().alive() && hana().state() != CrewState::Missing) || stock_.storyItems().count("Flight log") > 0);
     summary_.contactHour = contactHour_;
     summary_.reportsMet = (flags_.report32Met ? 1 : 0) + (flags_.report56Met ? 1 : 0);
     emit(EventType::Ending, code);

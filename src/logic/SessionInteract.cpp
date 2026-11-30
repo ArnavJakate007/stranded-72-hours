@@ -149,10 +149,10 @@ std::optional<Interaction> Session::actionAt(IVec t) {
         int index = static_cast<int>(m - &colony_.crew()[0]);
         return Interaction{m->name(), 0, PuzzleKind::None, 0, [this, index] { openTalk(index); }};
     }
-    for (WorldItem& it : items_)
+    for (WorldItem& it : stock_.items())
         if (!it.taken && it.tile == t) {
             WorldItem* p = &it;
-            return Interaction{"Pick up " + it.name, 0, PuzzleKind::None, 0, [this, p] { pickup(*p); }};
+            return Interaction{"Pick up " + it.name, 0, PuzzleKind::None, 0, [this, p] { stock_.pickup(*p); }};
         }
     if (world_.tile(t.x, t.y) == Tile::Gate) return Interaction{"Gate", 0, PuzzleKind::None, 0, [this] { say("ins_gate"); }};
     const std::string& n = world_.solidName(t.x, t.y);
@@ -182,7 +182,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
             if (!transmitterReadyToBuild())
                 return inspect("Comms Console", "ins_comms_parts",
                                {has("Antenna dish") ? "have" : "missing", has("Amplifier") ? "have" : "missing",
-                                has("Large power cell") ? "have" : "missing", std::to_string(scrap_)});
+                                has("Large power cell") ? "have" : "missing", std::to_string(stock_.scrap())});
             if (colony_.crew()[0].job() == "tx") return inspect("Comms Console", "ins_maya_building");
             return Interaction{"Build transmitter", 0, PuzzleKind::Wire, 1, [this] { buildTransmitter(true); }};
         }
@@ -224,7 +224,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
     if (n == "Shelf") {
         if (hasTool("Cutter")) return openPanel("Cargo", "cargo");
         return Interaction{"Take cutter", 0, PuzzleKind::None, 0, [this] {
-                               tools_.insert("Cutter");
+                               stock_.addTool("Cutter");
                                sound("pick");
                                toast("GOT CUTTER");
                            }};
@@ -268,13 +268,13 @@ std::optional<Interaction> Session::actionAt(IVec t) {
         if (colony_.system("purifier")->built()) return inspect("Purifier", "ins_purifier", {fmt0(colony_.bar(Bar::Water).value())});
         if (purifierReady() && colony_.crew()[1].job() != "purifier")
             return Interaction{"Build the purifier", 0, PuzzleKind::Pipe, 0, [this] { buildPurifier(true); }};
-        return inspect("Purifier Plot", "ins_plot_needs", {std::to_string(ice_), std::to_string(scrap_), std::to_string(cables_)});
+        return inspect("Purifier Plot", "ins_plot_needs", {std::to_string(stock_.ice()), std::to_string(stock_.scrap()), std::to_string(stock_.cables())});
     }
     if (n == "Planter") {
         if (!colony_.system("greenhouse")->built()) {
             if (greenhouseReady() && colony_.crew()[2].job() != "greenhouse")
                 return Interaction{"Plant the greenhouse", 0, PuzzleKind::Wire, 0, [this] { buildGreenhouse(true); }};
-            return inspect("Planters", "ins_planter_needs", {has("Seeds") ? "have" : "missing", std::to_string(scrap_), std::to_string(cables_)});
+            return inspect("Planters", "ins_planter_needs", {has("Seeds") ? "have" : "missing", std::to_string(stock_.scrap()), std::to_string(stock_.cables())});
         }
         if (flags_.contact && !flags_.greenhouseCovered && !flags_.stormPassed && colony_.crew()[2].job() != "cover")
             return Interaction{"Cover the greenhouse", 2.0f, PuzzleKind::None, 0, [this] { coverGreenhouse(true); }};
@@ -287,8 +287,8 @@ std::optional<Interaction> Session::actionAt(IVec t) {
             if (world_.bracePoints()[i] == t) index = static_cast<int>(i);
         if (index < 0) return std::nullopt;
         if (braced_[index]) return inspect("Brace", "ins_brace_done");
-        if (scrap_ >= 2) return Interaction{"Place a brace", 2.0f, PuzzleKind::None, 0, [this, index] { placeBrace(index, true); }};
-        return inspect("Brace Point", "ins_brace_need", {std::to_string(scrap_)});
+        if (stock_.scrap() >= 2) return Interaction{"Place a brace", 2.0f, PuzzleKind::None, 0, [this, index] { placeBrace(index, true); }};
+        return inspect("Brace Point", "ins_brace_need", {std::to_string(stock_.scrap())});
     }
     if (n == "Reactor Hatch") return cutAction("Cut the hatch open", [this] {
         flags_.hatchCut = true;
@@ -319,8 +319,8 @@ std::optional<Interaction> Session::actionAt(IVec t) {
             if (world_.lightMounts()[i] == t) index = static_cast<int>(i);
         if (index < 0) return std::nullopt;
         if (lit_[index]) return inspect("Landing light", "ins_mount_done");
-        if (cables_ >= 1) return Interaction{"Place a landing light", 1.5f, PuzzleKind::None, 0, [this, index] {
-                                                 --cables_;
+        if (stock_.cables() >= 1) return Interaction{"Place a landing light", 1.5f, PuzzleKind::None, 0, [this, index] {
+                                                 stock_.addCables(-1);
                                                  lit_[index] = true;
                                                  sound("hum");
                                                  toast("LANDING LIGHTS " + std::to_string(lightsPlaced()) + "/6");
@@ -332,7 +332,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
             if (beaconReady()) return Interaction{"Build the beacon", 0, PuzzleKind::Wire, 1, [this] {
                                                       startPuzzle(PuzzleKind::Sequence, 1, [this] { buildBeacon(); }, "Calibrate the beacon");
                                                   }};
-            return inspect("Beacon Site", "ins_beacon_needs", {has("Nav computer") ? "have" : "missing", std::to_string(scrap_), std::to_string(cables_)});
+            return inspect("Beacon Site", "ins_beacon_needs", {has("Nav computer") ? "have" : "missing", std::to_string(stock_.scrap()), std::to_string(stock_.cables())});
         }
         if (clock_.hour() >= 70 && !flags_.shuttleGuided && !hanaCanGuide() && colony_.isOn("beacon"))
             return Interaction{"Guide the shuttle", 0, PuzzleKind::Tune, 2, [this] {

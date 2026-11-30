@@ -32,12 +32,12 @@ void Colony::reset() {
     crew_.emplace_back("hana", "Hana", "Pilot", balance_.get("hana_start_hp"), CrewState::Missing, IVec{80, 63}, Dir::Down);
     powerUnits_ = 0;
     transmitter_ = 0.0f;
-    powered = leakSealed = kitGiven = storm = mainPowerOut = false;
-    battery = 0.0f;
-    greenhouseGrow = 0;
+    powered_ = leakSealed_ = kitGiven_ = storm_ = mainPowerOut_ = false;
+    battery_ = 0.0f;
+    greenhouseGrow_ = 0;
     damaged_.clear();
-    zeroOxygenHours = 0;
-    trust = Trust{};
+    zeroOxygenHours_ = 0;
+    trust_ = Trust{};
 }
 
 void Colony::damage(const std::string& id) {
@@ -56,14 +56,14 @@ float Colony::colonyHealth() const {
 float Colony::ratePerHour(Bar b) const {
     float r = 0.0f;
     switch (b) {
-        case Bar::Oxygen: r = -balance_.get("oxygen_drain") - (leakSealed ? 0.0f : balance_.get("leak_extra_drain")); break;
-        case Bar::Warmth: r = -balance_.get("warmth_drain") * (storm ? balance_.get("storm_warmth_multiplier") : 1.0f); break;
+        case Bar::Oxygen: r = -balance_.get("oxygen_drain") - (leakSealed_ ? 0.0f : balance_.get("leak_extra_drain")); break;
+        case Bar::Warmth: r = -balance_.get("warmth_drain") * (storm_ ? balance_.get("storm_warmth_multiplier") : 1.0f); break;
         case Bar::Water: r = -balance_.get("water_drain"); break;
         case Bar::Food: r = -balance_.get("food_drain"); break;
     }
     for (const auto& s : systems_) {
         if (!s->on()) continue;
-        if (s->id() == "greenhouse" && greenhouseGrow < balance_.geti("greenhouse_grow_hours")) continue;   // still growing
+        if (s->id() == "greenhouse" && greenhouseGrow_ < balance_.geti("greenhouse_grow_hours")) continue;   // still growing
         r += s->barEffect(b);
     }
     return r;
@@ -103,8 +103,8 @@ void Colony::setPowerUnits(int units) {
 void Colony::switchOn(const std::string& id) {
     System* s = system(id);
     if (!s) return;
-    if (!powered) throw PowerException(PowerException::Reason::NoPower, "No power. Restore the Power Core first.");
-    if (mainPowerOut) throw PowerException(PowerException::Reason::NoPower, "Main power is out. Restart the reactor.");
+    if (!powered_) throw PowerException(PowerException::Reason::NoPower, "No power. Restore the Power Core first.");
+    if (mainPowerOut_) throw PowerException(PowerException::Reason::NoPower, "Main power is out. Restart the reactor.");
     if (!s->built()) throw PowerException(PowerException::Reason::NotBuilt, s->name() + " is not built yet.");
     if (isDamaged(id)) throw PowerException(PowerException::Reason::Damaged, s->name() + " is damaged. Repair it at the Power Core.");
     if (s->on()) return;
@@ -156,23 +156,23 @@ HourReport Colony::tickHour() {
     for (int i = 0; i < 4; ++i) before[i] = bars_[i].value();
 
     // base drains, then every running system acts in its own way
-    bars_[0] -= balance_.get("oxygen_drain") + (leakSealed ? 0.0f : balance_.get("leak_extra_drain"));
-    bars_[1] -= balance_.get("warmth_drain") * (storm ? balance_.get("storm_warmth_multiplier") : 1.0f);
+    bars_[0] -= balance_.get("oxygen_drain") + (leakSealed_ ? 0.0f : balance_.get("leak_extra_drain"));
+    bars_[1] -= balance_.get("warmth_drain") * (storm_ ? balance_.get("storm_warmth_multiplier") : 1.0f);
     bars_[2] -= balance_.get("water_drain");
     bars_[3] -= balance_.get("food_drain");
     bool txWasFull = transmitter_ >= 100.0f;
     for (auto& s : systems_)
         if (s->on() && s->built()) s->applyHour(*this);
     // every unused power unit trickles into the batteries
-    if (powered && !mainPowerOut)
-        battery = std::min(100.0f, battery + balance_.get("battery_charge_per_free_unit") * (powerUnits_ - usedUnits()));
+    if (powered_ && !mainPowerOut_)
+        addBattery(balance_.get("battery_charge_per_free_unit") * (powerUnits_ - usedUnits()));
     if (!txWasFull && transmitter_ >= 100.0f) rep.transmitterFull = true;
 
     for (int i = 0; i < 4; ++i)
         if (before[i] >= threshold && bars_[i].value() < threshold) rep.barsTurnedCritical.push_back(bars_[i].name());
 
-    zeroOxygenHours = bars_[0].value() <= 0.0f ? zeroOxygenHours + 1 : 0;
-    if (zeroOxygenHours >= balance_.geti("collapse_hours")) rep.collapse = true;
+    zeroOxygenHours_ = bars_[0].value() <= 0.0f ? zeroOxygenHours_ + 1 : 0;
+    if (zeroOxygenHours_ >= balance_.geti("collapse_hours")) rep.collapse = true;
 
     bool low = anyBarCritical();
     float lowDmg = balance_.get("crew_low_bar_damage");
@@ -184,7 +184,7 @@ HourReport Colony::tickHour() {
             if (st == CrewState::Missing || st == CrewState::Following) {
                 c.changeHp(-balance_.get("hana_untreated_drain"));
             } else if (st == CrewState::Injured || st == CrewState::Recovering) {
-                if (isOn("medical") && kitGiven) {
+                if (isOn("medical") && kitGiven_) {
                     c.changeHp(balance_.get("medical_heal"));
                     if (c.alive()) c.setState(CrewState::Recovering);
                 } else {

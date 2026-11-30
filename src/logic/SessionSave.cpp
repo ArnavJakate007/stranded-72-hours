@@ -13,19 +13,19 @@ SaveData Session::snapshot() const {
     SaveData d;
     d.setNum("hour", clock_.hour());
     d.set("clock_running", clock_.running() ? "1" : "0");
-    d.set("powered", colony_.powered ? "1" : "0");
-    d.set("leak_sealed", colony_.leakSealed ? "1" : "0");
-    d.set("kit_given", colony_.kitGiven ? "1" : "0");
-    d.set("main_power_out", colony_.mainPowerOut ? "1" : "0");
-    d.set("storm", colony_.storm ? "1" : "0");
-    d.setNum("battery", colony_.battery);
-    d.setNum("grow", static_cast<float>(colony_.greenhouseGrow));
-    d.setNum("zero_o2", static_cast<float>(colony_.zeroOxygenHours));
-    d.setNum("trust_crew", static_cast<float>(colony_.trust.crewWeight));
-    d.setNum("trust_total", static_cast<float>(colony_.trust.totalWeight));
+    d.set("powered", colony_.powered() ? "1" : "0");
+    d.set("leak_sealed", colony_.leakSealed() ? "1" : "0");
+    d.set("kit_given", colony_.kitGiven() ? "1" : "0");
+    d.set("main_power_out", colony_.mainPowerOut() ? "1" : "0");
+    d.set("storm", colony_.storm() ? "1" : "0");
+    d.setNum("battery", colony_.battery());
+    d.setNum("grow", static_cast<float>(colony_.greenhouseGrow()));
+    d.setNum("zero_o2", static_cast<float>(colony_.zeroOxygenHours()));
+    d.setNum("trust_crew", static_cast<float>(colony_.trust().crewWeight));
+    d.setNum("trust_total", static_cast<float>(colony_.trust().totalWeight));
     d.setNum("transmitter", colony_.transmitter());
-    d.setNum("kiran_health", player_.health);
-    d.setNum("suit_max", player_.suitMax);
+    d.setNum("kiran_health", player_.health());
+    d.setNum("suit_max", player_.suitMax());
     d.setNum("contact_hour", static_cast<float>(contactHour_));
     d.set("damaged", joinList(std::vector<std::string>(colony_.damaged().begin(), colony_.damaged().end())));
     for (Bar b : {Bar::Oxygen, Bar::Warmth, Bar::Water, Bar::Food}) d.setNum(std::string("bar_") + barName(b), colony_.bar(b).value());
@@ -67,19 +67,19 @@ SaveData Session::snapshot() const {
 void Session::loadFrom(const SaveData& d) {
     resetCore();
     clock_.reset(d.num("hour"), d.get("clock_running") == "1");
-    colony_.powered = d.get("powered") == "1";
-    colony_.leakSealed = d.get("leak_sealed") == "1";
-    colony_.kitGiven = d.get("kit_given") == "1";
-    colony_.mainPowerOut = d.get("main_power_out") == "1";
-    colony_.storm = d.get("storm") == "1";
-    colony_.battery = d.num("battery");
-    colony_.greenhouseGrow = static_cast<int>(d.num("grow"));
-    colony_.zeroOxygenHours = static_cast<int>(d.num("zero_o2"));
-    colony_.trust.crewWeight = static_cast<int>(d.num("trust_crew"));
-    colony_.trust.totalWeight = static_cast<int>(d.num("trust_total"));
+    colony_.setPowered(d.get("powered") == "1");
+    colony_.setLeakSealed(d.get("leak_sealed") == "1");
+    colony_.setKitGiven(d.get("kit_given") == "1");
+    colony_.setMainPowerOut(d.get("main_power_out") == "1");
+    colony_.setStorm(d.get("storm") == "1");
+    colony_.setBattery(d.num("battery"));
+    colony_.setGreenhouseGrow(static_cast<int>(d.num("grow")));
+    colony_.setZeroOxygenHours(static_cast<int>(d.num("zero_o2")));
+    colony_.setTrust(static_cast<int>(d.num("trust_crew")), static_cast<int>(d.num("trust_total")));
     colony_.setTransmitter(d.num("transmitter"));
-    player_.health = d.num("kiran_health", 100);
-    player_.suitMax = player_.suit = d.num("suit_max", 100);
+    player_.setHealth(d.num("kiran_health", 100));
+    player_.setSuitMax(d.num("suit_max", 100));
+    player_.setSuit(player_.suitMax());
     contactHour_ = static_cast<int>(d.num("contact_hour"));
     std::vector<bool> f(25, false);
     readBools(d.get("flags"), f);
@@ -119,7 +119,7 @@ void Session::loadFrom(const SaveData& d) {
         else
             c.setState(st);
     }
-    for (const std::string& n : splitList(d.get("carry"))) cargo_[n]++;
+    for (const std::string& n : splitList(d.get("carry"))) player_.carry().add(n);
     for (const auto& kv : d.all())
         if (kv.first.rfind("cargo_", 0) == 0) cargo_[kv.first.substr(6)] += static_cast<int>(d.num(kv.first));
     scrap_ = static_cast<int>(d.num("scrap"));

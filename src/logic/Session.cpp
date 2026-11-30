@@ -113,14 +113,14 @@ void Session::update(float dt, std::optional<Dir> heldDir, bool acceptHeld, bool
             if (ended_) return;
         }
         // standing still outside slowly uses air too (not during puzzles, panels or dialogue)
-        if (outside() && clock_.running() && !player_.moving() && player_.path.empty() && !uiBlocking) {
-            player_.suit = std::max(0.0f, player_.suit - (clock_.hour() - before) * bal_.get("idle_suit_per_hour"));
-            if (player_.suit <= bal_.get("suit_warning") && !flags_.suitWarned) {
+        if (outside() && clock_.running() && !player_.moving() && player_.path().empty() && !uiBlocking) {
+            player_.setSuit(player_.suit() - (clock_.hour() - before) * bal_.get("idle_suit_per_hour"));
+            if (player_.suit() <= bal_.get("suit_warning") && !flags_.suitWarned) {
                 flags_.suitWarned = true;
                 sound("alarm");
                 message("Suit oxygen at 30. Head back to the base.", Tone::Bad);
             }
-            if (player_.suit <= 0.0f) {
+            if (player_.suit() <= 0.0f) {
                 endGame("F2", "Your suit ran out of oxygen outside the base.");
                 return;
             }
@@ -145,7 +145,7 @@ void Session::update(float dt, std::optional<Dir> heldDir, bool acceptHeld, bool
     updatePlayer(dt, heldDir, uiBlocking || storyHold || hold_.has_value() || pendingPuzzle_ != PuzzleKind::None);
     for (CrewMember& c : colony_.crew())
         if (c.idle() && rng_.next() < dt * 0.15f) {
-            const Dir dirs[4] = {Dir::Down, Dir::Left, Dir::Right, Dir::Down};
+            const Dir dirs[4] = {Dir::Up, Dir::Down, Dir::Left, Dir::Right};
             c.face(dirs[rng_.range(0, 4)]);
         }
 }
@@ -160,60 +160,60 @@ void Session::checkActs() {
 }
 
 void Session::updatePlayer(float dt, std::optional<Dir> heldDir, bool blocked) {
-    if (player_.bumpCooldown > 0) player_.bumpCooldown -= dt;
+    if (player_.bumpCooldown() > 0) player_.setBumpCooldown(player_.bumpCooldown() - dt);
     if (player_.moving()) {
         if (player_.advance(dt)) onArrive();
         return;
     }
     if (blocked || ended_) return;
     IVec t = player_.tile();
-    bool gusty = world_.inWind(t.x, t.y) || (colony_.storm && outside());
+    bool gusty = world_.inWind(t.x, t.y) || (colony_.storm() && outside());
     if (gusty) {
-        player_.gustTimer -= dt;
-        if (player_.gustTimer < 0.6f && !player_.gustWarning) {
-            player_.gustWarning = true;
+        player_.setGustTimer(player_.gustTimer() - dt);
+        if (player_.gustTimer() < 0.6f && !player_.gustWarning()) {
+            player_.setGustWarning(true);
             sound("wind");
         }
-        if (player_.gustTimer <= 0.0f) {
-            player_.gustTimer = (colony_.storm ? 1.4f : 2.2f) + rng_.next() * 1.2f;
-            player_.gustWarning = false;
+        if (player_.gustTimer() <= 0.0f) {
+            player_.setGustTimer((colony_.storm() ? 1.4f : 2.2f) + rng_.next() * 1.2f);
+            player_.setGustWarning(false);
             if (tryStep(Dir::Left, true)) {
                 message("A gust shoves you sideways.", Tone::Info);
                 return;
             }
         }
     } else {
-        player_.gustWarning = false;
+        player_.setGustWarning(false);
     }
     if (heldDir) {
-        player_.path.clear();
-        player_.pendingTarget.reset();
+        player_.path().clear();
+        player_.pendingTarget().reset();
         if (*heldDir != player_.facing()) {
             player_.face(*heldDir);
-            player_.turnDelay = 0.09f;   // a quick tap only turns Kiran on the spot
-        } else if (player_.turnDelay > 0) {
-            player_.turnDelay -= dt;
+            player_.setTurnDelay(0.09f);   // a quick tap only turns Kiran on the spot
+        } else if (player_.turnDelay() > 0) {
+            player_.setTurnDelay(player_.turnDelay() - dt);
         } else {
             tryStep(*heldDir, false);
         }
         return;
     }
-    player_.turnDelay = 0;
-    if (!player_.path.empty()) {
-        IVec n = player_.path.front();
+    player_.setTurnDelay(0);
+    if (!player_.path().empty()) {
+        IVec n = player_.path().front();
         player_.face(dirTo(t, n));
         if (canMove(t, n)) {
-            player_.path.pop_front();
+            player_.path().pop_front();
             tryStep(player_.facing(), false);
         } else {
-            player_.path.clear();
-            player_.pendingTarget.reset();
+            player_.path().clear();
+            player_.pendingTarget().reset();
         }
         return;
     }
-    if (player_.pendingTarget) {
-        IVec target = *player_.pendingTarget;
-        player_.pendingTarget.reset();
+    if (player_.pendingTarget()) {
+        IVec target = *player_.pendingTarget();
+        player_.pendingTarget().reset();
         if (manhattan(target, t) == 1) {
             player_.face(dirTo(t, target));
             if (auto a = actionAt(target)) perform(*a, target, true);
@@ -229,29 +229,29 @@ bool Session::tryStep(Dir d, bool forced) {
         sound(world_.roomAt(n.x, n.y) == "out" ? "step_snow" : "step_metal");
         return true;
     }
-    if (!forced && player_.bumpCooldown <= 0) {
+    if (!forced && player_.bumpCooldown() <= 0) {
         sound("bump");
-        player_.bumpCooldown = 0.35f;
+        player_.setBumpCooldown(0.35f);
     }
     return false;
 }
 
 void Session::hurtKiran(float amount, const std::string& why) {
-    player_.health = std::max(0.0f, player_.health - amount);
-    if (player_.health <= 30 && !flags_.healthWarned) {
+    player_.setHealth(player_.health() - amount);
+    if (player_.health() <= 30 && !flags_.healthWarned) {
         flags_.healthWarned = true;
         sound("alarm");
         message("Kiran's health is low. Rest in the base with MEDICAL on.", Tone::Bad);
     }
-    if (player_.health <= 0) endGame("F2", why);
+    if (player_.health() <= 0) endGame("F2", why);
 }
 
 void Session::onArrive() {
     IVec t = player_.tile();
     bool inside = world_.roomAt(t.x, t.y) != "out";
     if (!inside) {
-        if (player_.wasInside) {
-            player_.suit = player_.suitMax;
+        if (player_.wasInside()) {
+            player_.setSuit(player_.suitMax());
             toast("SUIT SEALED");
             zone_ = nullptr;
         }
@@ -260,7 +260,7 @@ void Session::onArrive() {
             // only going deeper costs extra air; heading back out to a shallower zone is free
             int previous = zone_ ? zone_->cost : 0;
             zone_ = &z;
-            if (z.cost > previous) player_.suit = std::max(0.0f, player_.suit - z.cost);
+            if (z.cost > previous) player_.setSuit(player_.suit() - z.cost);
             emit(EventType::ZoneBanner, z.name, Tone::Info, z.cost, z.sub);
             if (z.deep && !hasTool("Thermal layer") && z.name != "Wreck Field") {
                 hurtKiran(bal_.get("cold_damage"), "The cold got to Kiran.");
@@ -268,24 +268,24 @@ void Session::onArrive() {
             }
         }
         float cost = bal_.get("suit_step_cost") * (z.deep ? bal_.get("suit_deep_multiplier") : 1.0f) *
-                     (heavyLoad() ? bal_.get("suit_heavy_multiplier") : 1.0f) * (colony_.storm ? 2.0f : 1.0f);
-        player_.suit = std::max(0.0f, player_.suit - cost);
+                     (heavyLoad() ? bal_.get("suit_heavy_multiplier") : 1.0f) * (colony_.storm() ? 2.0f : 1.0f);
+        player_.setSuit(player_.suit() - cost);
         if (world_.inReactorRoom(t.x, t.y)) {
             hurtKiran(bal_.get("radiation_per_step"), "Radiation from the reactor.");
             if (ended_) return;
         }
-        if (player_.suit <= bal_.get("suit_warning") && !flags_.suitWarned) {
+        if (player_.suit() <= bal_.get("suit_warning") && !flags_.suitWarned) {
             flags_.suitWarned = true;
             sound("alarm");
             message("Suit oxygen at 30. Head back to the base.", Tone::Bad);
         }
-        if (player_.suit <= 0.0f) {
+        if (player_.suit() <= 0.0f) {
             endGame("F2", "Your suit ran out of oxygen outside the base.");
             return;
         }
     } else {
-        if (!player_.wasInside) {
-            player_.suit = player_.suitMax;
+        if (!player_.wasInside()) {
+            player_.setSuit(player_.suitMax());
             flags_.suitWarned = false;
             toast("SUIT REFILLED");
             zone_ = nullptr;
@@ -295,7 +295,7 @@ void Session::onArrive() {
         }
         if (hana().state() == CrewState::Following && world_.roomAt(t.x, t.y) == "medical") deliverHana();
     }
-    player_.wasInside = inside;
+    player_.setWasInside(inside);
 }
 
 // ---------------------------------------------------------------- items and inventory
@@ -383,7 +383,7 @@ bool Session::canStand(IVec t) const {
 }
 
 IVec Session::hanaFollowPos(float& outX, float& outY, Dir& outDir) const {
-    const auto& trail = player_.trail;
+    const auto& trail = player_.trail();
     if (trail.empty()) {
         outX = player_.pixelX();
         outY = player_.pixelY();

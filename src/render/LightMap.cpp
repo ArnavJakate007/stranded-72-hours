@@ -21,8 +21,8 @@ void LightMap::update(float dt, const Session& s) {
 
 float LightMap::roomLevel(const Session& s, const Room& r) const {
     const Colony& c = s.colony();
-    if (r.system == "core") return c.powered && !c.mainPowerOut ? 0.9f : 0.25f;
-    if (!c.powered || c.mainPowerOut) return 0.0f;
+    if (r.system == "core") return c.powered() && !c.mainPowerOut() ? 0.9f : 0.25f;
+    if (!c.powered() || c.mainPowerOut()) return 0.0f;
     int used = c.usedUnits();
     if (!r.system.empty()) {
         auto it = levels_.find(r.system);
@@ -48,7 +48,7 @@ void LightMap::build(const Session& s, const Cam& cam, float t) {
     const Colony& col = s.colony();
     int tier = col.usedUnits();
     BeginTextureMode(target_);
-    if (col.storm) ClearBackground(Color{62, 70, 98, 255});   // the storm swallows the moonlight
+    if (col.storm()) ClearBackground(Color{62, 70, 98, 255});   // the storm swallows the moonlight
     else ClearBackground(Color{104, 120, 162, 255});          // moonlight on the snow
     int tx0 = cam.x / 16, ty0 = cam.y / 16;
     for (int y = ty0; y <= ty0 + 23; ++y)
@@ -85,7 +85,7 @@ void LightMap::build(const Session& s, const Cam& cam, float t) {
                 light(cam, r.X() + r.W() / 2.0f, r.Y() + 12, 40, Color{160, 32, 26, 255}, 0.6f * (0.85f + 0.15f * std::sin(t * 3)));
             }
             if (r.key == "eng")
-                light(cam, 210 + World::OLD_OX, 184 + World::OLD_OY, 40, Color{255, 70, 50, 255}, col.powered ? 0.5f + 0.2f * std::sin(t * 2.4f) : 0.2f);
+                light(cam, 210 + World::OLD_OX, 184 + World::OLD_OY, 40, Color{255, 70, 50, 255}, col.powered() ? 0.5f + 0.2f * std::sin(t * 2.4f) : 0.2f);
             if (r.key == playerRoom) light(cam, p.pixelX(), p.pixelY() - 8, 48, Color{190, 210, 255, 255}, 0.5f);
             EndScissorMode();
         }

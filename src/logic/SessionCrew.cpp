@@ -11,15 +11,12 @@ using namespace session_detail;
 
 void Session::recomputeUnits() {
     int units = 0;
-    if (colony_.powered && !colony_.mainPowerOut)
+    if (colony_.powered() && !colony_.mainPowerOut())
         units = bal_.geti("units_after_t1") + (flags_.generator ? 1 : 0) + (flags_.coilInstalled ? 2 : 0) + (flags_.reactorOn ? 1 : 0);
     colony_.setPowerUnits(std::min(6, units));
 }
 
-void Session::addTrust(int weight, bool byCrew) {
-    colony_.trust.totalWeight += weight;
-    if (byCrew) colony_.trust.crewWeight += weight;
-}
+void Session::addTrust(int weight, bool byCrew) { colony_.addTrust(weight, byCrew); }
 
 void Session::toggleSystem(const std::string& id) {
     System* s = colony_.system(id);
@@ -44,7 +41,7 @@ void Session::toggleSystem(const std::string& id) {
     emit(EventType::Flash, id);
     if (id == "oxygen" && !flags_.oxygenOnce) {
         flags_.oxygenOnce = true;
-        if (!colony_.leakSealed) say("arjun_leak_hint");
+        if (!colony_.leakSealed()) say("arjun_leak_hint");
     }
     if (id == "purifier") flags_.purifierOnce = true;
     if (data_.dialogue.has("on_" + id)) dialogue_.sayOnce("on_" + id);
@@ -53,10 +50,10 @@ void Session::toggleSystem(const std::string& id) {
 std::vector<std::pair<std::string, std::string>> Session::tasksFor(const CrewMember& c) const {
     std::vector<std::pair<std::string, std::string>> out;
     if (!c.idle()) return out;
-    bool reactorJob = !flags_.reactorOn && (colony_.mainPowerOut || flags_.stormWarned) && flags_.hatchCut;
+    bool reactorJob = !flags_.reactorOn && (colony_.mainPowerOut() || flags_.stormWarned) && flags_.hatchCut;
     bool freeBrace = std::count(braced_.begin(), braced_.end(), false) > 0 && scrap_ >= 2 && flags_.contact;
     if (c.id() == "arjun") {
-        if (has("Sealant") && !colony_.leakSealed) out.push_back({"Seal the oxygen leak (2h)", "leak"});
+        if (has("Sealant") && !colony_.leakSealed()) out.push_back({"Seal the oxygen leak (2h)", "leak"});
         if (purifierReady() && !colony_.system("purifier")->built()) out.push_back({"Build the purifier (2h)", "purifier"});
         if (freeBrace) out.push_back({"Brace the base (2h)", "brace"});
         if (!colony_.damaged().empty()) out.push_back({"Repair storm damage (2h)", "repair"});

@@ -46,11 +46,11 @@ void PowerPanel::handle(Input::Act a) {
 
 void PowerPanel::drawContent(float x, float y, float w, float h, float t, HitList& hits, const Hud& hud) {
     const Colony& c = session_.colony();
-    std::string head = c.mainPowerOut ? "MAIN POWER OUT - restart the reactor"
-                       : c.powered    ? std::to_string(c.usedUnits()) + " of " + std::to_string(c.powerUnits()) + " units in use"
-                                      : "NO POWER";
-    if (session_.flags().act3 && !c.mainPowerOut && c.powered) head += "  -  Battery " + std::to_string(static_cast<int>(c.battery)) + "%";
-    Ui::textRight(head, x + w - 40, y + 8, c.powered && !c.mainPowerOut ? pal::Dim : pal::Red);
+    std::string head = c.mainPowerOut() ? "MAIN POWER OUT - restart the reactor"
+                       : c.powered()    ? std::to_string(c.usedUnits()) + " of " + std::to_string(c.powerUnits()) + " units in use"
+                                        : "NO POWER";
+    if (session_.flags().act3 && !c.mainPowerOut() && c.powered()) head += "  -  Battery " + std::to_string(static_cast<int>(c.battery())) + "%";
+    Ui::textRight(head, x + w - 40, y + 8, c.powered() && !c.mainPowerOut() ? pal::Dim : pal::Red);
     for (int i = 0; i < 7; ++i) {
         const System* s = c.system(kSystems[i]);
         float ry = y + 24 + i * 22.0f;

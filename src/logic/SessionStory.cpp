@@ -19,7 +19,7 @@ void Session::tickHour(int h) {
     for (const std::string& n : rep.deaths) {
         sound("alarm");
         say("elena_lost", {n});
-        if (n == "Hana") player_.trail.clear();
+        if (n == "Hana") player_.trail().clear();
     }
     for (const auto& job : rep.jobsDone)
         if (CrewMember* c = colony_.crewById(job.first)) jobFinished(*c, job.second);
@@ -40,9 +40,9 @@ void Session::tickHour(int h) {
         return;
     }
     // Kiran rests in the base
-    if (!outside()) player_.health = std::min(100.0f, player_.health + (colony_.isOn("medical") ? bal_.get("kiran_heal") : 1.0f));
-    if (player_.health > 40) flags_.healthWarned = false;
-    if (colony_.isOn("greenhouse") && colony_.greenhouseGrow == bal_.geti("greenhouse_grow_hours") + 1 && !flags_.firstMeal) {
+    if (!outside()) player_.setHealth(player_.health() + (colony_.isOn("medical") ? bal_.get("kiran_heal") : 1.0f));
+    if (player_.health() > 40) flags_.healthWarned = false;
+    if (colony_.isOn("greenhouse") && colony_.greenhouseGrow() == bal_.geti("greenhouse_grow_hours") + 1 && !flags_.firstMeal) {
         flags_.firstMeal = true;
         say("elena_first_meal");
     }
@@ -63,7 +63,7 @@ void Session::tickHour(int h) {
     if (!flags_.contact && (h == 8 || h == 16 || h == 24)) {
         toast("SIGNAL WINDOW OPEN - HOUR " + std::to_string(h));
         say(flags_.antenna ? "maya_window_up" : "maya_window_none");
-    } else if ((h == 8 + GameClock::WINDOW_LENGTH || h == 16 + GameClock::WINDOW_LENGTH) && !flags_.contact) {
+    } else if ((h == 8 + GameClock::WINDOW_LENGTH || h == 16 + GameClock::WINDOW_LENGTH || h == 24 + GameClock::WINDOW_LENGTH) && !flags_.contact) {
         toast("WINDOW CLOSED");
     } else {
         toast("HOUR " + std::to_string(h));
@@ -85,7 +85,7 @@ void Session::tickHour(int h) {
     // autosave every 4 game hours (the menu's Continue and the end screen's Load last save use it)
     // only when it is safe: Kiran inside, Hana not trailing behind him, no storm raging
     if (h % 4 == 0) autosaveDue_ = true;
-    if (autosaveDue_ && !ended_ && !colony_.storm && !outside() && hana().state() != CrewState::Following) {
+    if (autosaveDue_ && !ended_ && !colony_.storm() && !outside() && hana().state() != CrewState::Following) {
         autosaveDue_ = false;
         emit(EventType::SaveGame);
         toast("AUTOSAVED");
@@ -146,7 +146,7 @@ void Session::statusReport(int hour) {
 }
 
 void Session::stormHits() {
-    colony_.storm = true;
+    colony_.setStorm(true);
     emit(EventType::Storm, "start");
     emit(EventType::Shake);
     sound("crash");
@@ -163,15 +163,15 @@ void Session::stormHits() {
     }
     if (colony_.system("greenhouse")->built() && !flags_.greenhouseCovered) {
         colony_.damage("greenhouse");
-        colony_.greenhouseGrow = 0;
+        colony_.setGreenhouseGrow(0);
         broken.push_back("GREENHOUSE");
     }
     if (flags_.reactorOn) {
         say("storm_reactor");
-    } else if (colony_.battery >= bal_.get("battery_safe_level")) {
+    } else if (colony_.battery() >= bal_.get("battery_safe_level")) {
         say("storm_batteries");
     } else {
-        colony_.mainPowerOut = true;
+        colony_.setMainPowerOut(true);
         recomputeUnits();
         say("storm_dark");
     }
@@ -179,7 +179,7 @@ void Session::stormHits() {
 }
 
 void Session::stormEnds() {
-    colony_.storm = false;
+    colony_.setStorm(false);
     flags_.stormPassed = true;
     emit(EventType::Storm, "end");
     toast("THE STORM HAS PASSED");
@@ -190,7 +190,7 @@ void Session::stormEnds() {
 
 void Session::restorePower() {
     takeItem("Power cell");
-    colony_.powered = true;
+    colony_.setPowered(true);
     recomputeUnits();
     clock_.setRunning(true);
     sound("hum");
@@ -202,7 +202,7 @@ void Session::restorePower() {
 }
 
 void Session::sealLeak(bool byKiran) {
-    colony_.leakSealed = true;
+    colony_.setLeakSealed(true);
     addTrust(1, !byKiran);
     sound("ok");
     toast("LEAK SEALED");
@@ -226,7 +226,7 @@ void Session::buildTransmitter(bool byKiran) {
 
 void Session::freeHana() {
     hana().setState(CrewState::Following);
-    player_.trail.clear();
+    player_.trail().clear();
     for (const IVec& d : world_.debris()) world_.clearSolid(d.x, d.y);
     sound("ok");
     toast("HANA FOUND");
@@ -244,7 +244,7 @@ void Session::deliverHana() {
 
 void Session::giveKit() {
     takeItem("Trauma kit");
-    colony_.kitGiven = true;
+    colony_.setKitGiven(true);
     sound("ok");
     toast("HANA STABILIZING");
     say(colony_.isOn("medical") ? "elena_kit_ok" : "elena_kit_dark");
@@ -273,12 +273,12 @@ void Session::waitForWindow() {
         auto home = pathfinder_.find(player_.tile(), {IVec{49, 42}, IVec{50, 42}}, [this](IVec a2, IVec b) { return canMove(a2, b); });
         reserve = (home ? home->size() : 120) * bal_.get("suit_step_cost") * 2.0f + 5.0f;   // steps plus zone entries on the way back
     }
-    if (outside() && player_.suit - cost < reserve) {
+    if (outside() && player_.suit() - cost < reserve) {
         message("Waiting " + std::to_string(hours) + "h costs " + fmt0(cost) + " air and you need " + fmt0(reserve) + " to get home. Wait inside.", Tone::Bad);
         sound("buzz");
         return;
     }
-    if (outside()) player_.suit -= cost;
+    if (outside()) player_.setSuit(player_.suit() - cost);
     for (int h : clock_.skipTo(w + 0.02f)) {
         tickHour(h);
         if (ended_) return;
@@ -303,9 +303,9 @@ void Session::contactMade() {
 void Session::openPod() {
     flags_.podOpened = true;
     cargo_["Medical stock"]++;
-    player_.suitMax = 125;
-    player_.suit = std::min(player_.suitMax, player_.suit + 25);
-    colony_.battery = std::min(100.0f, colony_.battery + 40);
+    player_.setSuitMax(125);
+    player_.setSuit(player_.suit() + 25);
+    colony_.addBattery(40);
     sound("pick");
     toast("SUPPLY POD OPENED");
     say("ins_pod_open");
@@ -327,7 +327,7 @@ void Session::buildGreenhouse(bool byKiran) {
     scrap_ -= 2;
     cables_ -= 1;
     colony_.build("greenhouse");
-    colony_.greenhouseGrow = 0;
+    colony_.setGreenhouseGrow(0);
     addTrust(1, !byKiran);
     sound("ok");
     toast("GREENHOUSE PLANTED");
@@ -366,7 +366,7 @@ void Session::restartReactor(const std::string& byWho) {
         if (ended_) return;
     }
     flags_.reactorOn = true;
-    colony_.mainPowerOut = false;
+    colony_.setMainPowerOut(false);
     recomputeUnits();
     sound("hum");
     emit(EventType::Flash, "core");
@@ -396,7 +396,7 @@ void Session::buildBeacon() {
 void Session::finishRescue() {
     bool guided = hanaCanGuide() || flags_.shuttleGuided;
     summary_.roughLanding = !guided || lightsPlaced() < 3;
-    int trust = colony_.trust.percent();
+    int trust = colony_.trustPercent();
     int alive = colony_.crewAlive();
     std::string code = trust < 50 ? "E3" : alive <= 2 ? "E2" : "E1";
     endGame(code);
@@ -412,7 +412,7 @@ void Session::endGame(const std::string& code, const std::string& reason) {
     summary_.systemsBuilt = 0;
     for (const auto& s : colony_.systems())
         if (s->built()) ++summary_.systemsBuilt;
-    summary_.trustPercent = colony_.trust.percent();
+    summary_.trustPercent = colony_.trustPercent();
     // the recorder is the proof; Hana's account (or the flight log) backs it up at the inquiry
     summary_.truth = story_.count("Flight recorder") > 0 &&
                      ((hana().alive() && hana().state() != CrewState::Missing) || story_.count("Flight log") > 0);

@@ -25,7 +25,7 @@ void Session::startPuzzle(PuzzleKind kind, int difficulty, std::function<void()>
     pendingDifficulty_ = difficulty;
     pendingTimeLimit_ = timeLimit;
     pendingSuccess_ = std::move(onSolved);
-    player_.path.clear();
+    player_.path().clear();
     emit(EventType::StartPuzzle, label, Tone::Info, static_cast<int>(kind));
 }
 
@@ -121,10 +121,10 @@ void Session::clickTile(IVec t) {
             message("Kiran can't reach that.", Tone::Info);
             return;
         }
-        player_.path.assign(path->begin(), path->end());
+        player_.path().assign(path->begin(), path->end());
         IVec end = path->empty() ? player_.tile() : path->back();
         auto tgt = adjacentTo(end);
-        player_.pendingTarget = tgt ? *tgt : t;
+        player_.pendingTarget() = tgt ? *tgt : t;
         return;
     }
     if (!canStand(t)) return;
@@ -133,8 +133,8 @@ void Session::clickTile(IVec t) {
         message("Kiran can't reach that.", Tone::Info);
         return;
     }
-    player_.path.assign(path->begin(), path->end());
-    player_.pendingTarget.reset();
+    player_.path().assign(path->begin(), path->end());
+    player_.pendingTarget().reset();
 }
 
 Interaction Session::cutAction(const std::string& label, std::function<void()> onCut) {
@@ -165,7 +165,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
     };
 
     if (n == "Power Core") {
-        if (!colony_.powered) {
+        if (!colony_.powered()) {
             if (has("Power cell")) return Interaction{"Repair Power Core", 0, PuzzleKind::Wire, 0, [this] { restorePower(); }};
             return inspect("Power Core", "ins_core_dead");
         }
@@ -205,7 +205,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
         return inspect("Comms Console", "ins_comms_out");
     }
     if (n == "Oxygen Leak") {
-        if (colony_.leakSealed) return inspect("Pipe", "ins_pipe_ok");
+        if (colony_.leakSealed()) return inspect("Pipe", "ins_pipe_ok");
         if (has("Sealant") && colony_.crew()[1].job() != "leak") return Interaction{"Seal the leak", 0, PuzzleKind::Pipe, 0, [this] { sealLeak(true); }};
         return inspect("Oxygen Leak", "ins_leak");
     }
@@ -236,7 +236,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
         const CrewMember& h = hana();
         if (h.state() == CrewState::Injured || h.state() == CrewState::Recovering)
             return inspect("Hana", "ins_hana_bed",
-                           {fmt0(h.hp()), colony_.kitGiven ? (colony_.isOn("medical") ? "Stabilizing." : "Needs Medical powered.") : "Needs the trauma kit and Medical power."});
+                           {fmt0(h.hp()), colony_.kitGiven() ? (colony_.isOn("medical") ? "Stabilizing." : "Needs Medical powered.") : "Needs the trauma kit and Medical power."});
         return inspect("Bed", "ins_bed");
     }
     if (n == "Debris") return cutAction("Cut Hana free", [this] { freeHana(); });
@@ -278,7 +278,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
         }
         if (flags_.contact && !flags_.greenhouseCovered && !flags_.stormPassed && colony_.crew()[2].job() != "cover")
             return Interaction{"Cover the greenhouse", 2.0f, PuzzleKind::None, 0, [this] { coverGreenhouse(true); }};
-        int grow = colony_.greenhouseGrow, need = bal_.geti("greenhouse_grow_hours");
+        int grow = colony_.greenhouseGrow(), need = bal_.geti("greenhouse_grow_hours");
         return inspect("Greenhouse", "ins_greenhouse", {grow >= need ? "Ready to eat." : std::to_string(need - grow) + " hours until the first harvest."});
     }
     if (n == "Brace Point") {
@@ -298,7 +298,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
     });
     if (n == "Reactor") {
         if (flags_.reactorOn) return inspect("Reactor", "ins_reactor_on");
-        if (colony_.mainPowerOut || flags_.stormWarned)
+        if (colony_.mainPowerOut() || flags_.stormWarned)
             return Interaction{"Restart the reactor", 0, PuzzleKind::Sequence, 2, [this] { restartReactor("kiran"); }, false, 30};
         return inspect("Reactor", "ins_reactor_cold");
     }
@@ -344,7 +344,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
     }
     if (n == "Wreckage") return inspect("Wreckage", "ins_wreckage", {}, true);
     if (n == "O2 Tank" || n == "O2 Fan")
-        return inspect("O2 Plant", "ins_o2", {fmt0(colony_.bar(Bar::Oxygen).value()), colony_.leakSealed ? "" : "A leak is hissing at the west end of the room."});
+        return inspect("O2 Plant", "ins_o2", {fmt0(colony_.bar(Bar::Oxygen).value()), colony_.leakSealed() ? "" : "A leak is hissing at the west end of the room."});
     if (n == "Empty Bed") return inspect("Bed", "ins_bed");
     if (n == "Water Barrels") {
         if (!flags_.waterReserve)

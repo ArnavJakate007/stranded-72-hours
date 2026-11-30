@@ -5,29 +5,30 @@ Player::Player(int carrySlots, std::function<int(const std::string&)> sizeOf) : 
 void Player::reset(IVec tile) {
     teleport(tile);
     facing_ = Dir::Down;
-    suit = suitMax = 100.0f;
-    health = 100.0f;
-    wasInside = true;
-    turnDelay = 0.0f;
-    gustTimer = 2.5f;
-    gustWarning = false;
+    suitMax_ = 100.0f;
+    suit_ = 100.0f;
+    health_ = 100.0f;
+    wasInside_ = true;
+    turnDelay_ = 0.0f;
+    gustTimer_ = 2.5f;
+    gustWarning_ = false;
     carry_.clear();
-    trail.clear();
+    trail_.clear();
 }
 
 void Player::teleport(IVec t) {
     tile_ = from_ = t;
     progress_ = 0.0f;
-    path.clear();
-    pendingTarget.reset();
+    path_.clear();
+    pendingTarget_.reset();
 }
 
 float Player::pixelX() const { return (from_.x + (tile_.x - from_.x) * progress_) * 16.0f + 8.0f; }
 float Player::pixelY() const { return (from_.y + (tile_.y - from_.y) * progress_) * 16.0f + 13.0f; }
 
 void Player::beginStep(IVec to, float duration) {
-    trail.push_front(tile_);
-    if (trail.size() > 4) trail.pop_back();
+    trail_.push_front(tile_);
+    if (trail_.size() > 4) trail_.pop_back();
     from_ = tile_;
     tile_ = to;
     duration_ = duration;

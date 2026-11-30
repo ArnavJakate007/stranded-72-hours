@@ -70,8 +70,8 @@ private:
         bool holding = s_.holdProgress() >= 0;
         s_.update(dt, std::nullopt, holding, ui, false, p_.clock);
         real_ += dt;
-        if (s_.player().suit < minSuit_ && s_.outside()) minSuit_ = s_.player().suit;
-        minHp_ = std::min(minHp_, s_.player().health);
+        if (s_.player().suit() < minSuit_ && s_.outside()) minSuit_ = s_.player().suit();
+        minHp_ = std::min(minHp_, s_.player().health());
         for (int i = 0; i < 4; ++i) minBar_[i] = std::min(minBar_[i], s_.colony().bar(static_cast<Bar>(i)).value());
         events();
         read();
@@ -131,7 +131,7 @@ private:
     }
 
     // ---- movement
-    bool busy() const { return s_.player().moving() || !s_.player().path.empty() || s_.player().pendingTarget.has_value() || s_.holdProgress() >= 0; }
+    bool busy() const { return s_.player().moving() || !s_.player().path().empty() || s_.player().pendingTarget().has_value() || s_.holdProgress() >= 0; }
     void go(IVec t) {
         s_.clickTile(t);
         for (int i = 0; i < 20 * 120 && !s_.ended(); ++i) {
@@ -145,7 +145,7 @@ private:
     bool suitLow() const {
         IVec p = s_.player().tile();
         float dist = static_cast<float>(manhattan(p, {50, 43}));
-        return s_.player().suit < dist * 0.4f * (s_.heavyLoad() ? 1.5f : 1.0f) + 10;
+        return s_.player().suit() < dist * 0.4f * (s_.heavyLoad() ? 1.5f : 1.0f) + 10;
     }
     void goHome() {
         returning_ = true;
@@ -178,7 +178,7 @@ private:
     void power() {
         if (!p_.managePower) return;
         Colony& c = s_.colony();
-        if (!c.powered || c.mainPowerOut) return;
+        if (!c.powered() || c.mainPowerOut()) return;
         const StoryFlags& f = s_.flags();
         std::vector<std::string> want;
         auto add = [&](const std::string& id) { if (std::find(want.begin(), want.end(), id) == want.end() && c.system(id)->built() && !c.isDamaged(id)) want.push_back(id); };
@@ -186,22 +186,22 @@ private:
         CrewState hs = s_.hana().state();
         if (charging && c.bar(Bar::Oxygen).value() > 30) {   // O2 can coast for a few hours; Hana cannot
             add("comms");
-            if ((hs == CrewState::Injured || hs == CrewState::Recovering) && c.kitGiven) add("medical");
+            if ((hs == CrewState::Injured || hs == CrewState::Recovering) && c.kitGiven()) add("medical");
         }
         if (p_.oxygen) add("oxygen");
-        if ((hs == CrewState::Injured || hs == CrewState::Recovering) && c.kitGiven) add("medical");
+        if ((hs == CrewState::Injured || hs == CrewState::Recovering) && c.kitGiven()) add("medical");
         if (!f.contact && !f.transmitterTaken && c.transmitter() < 100) add("comms");
         if (c.system("beacon")->built() && hour() > 66) add("beacon");
-        if (c.bar(Bar::Warmth).value() < 50 || c.storm) add("heater");
+        if (c.bar(Bar::Warmth).value() < 50 || c.storm()) add("heater");
         if (c.bar(Bar::Water).value() < 70) add("purifier");
         if (c.bar(Bar::Food).value() < 75) add("greenhouse");
-        if (s_.player().health < 70) add("medical");
+        if (s_.player().health() < 70) add("medical");
         add("heater");
         add("purifier");
         add("greenhouse");
         int units = c.powerUnits();
         // before the storm keep two units free so the batteries charge (unless the reactor is already back)
-        if (hour() >= 38 && hour() < 48 && !f.reactorOn && units >= 4 && c.battery < 75) units -= 2;
+        if (hour() >= 38 && hour() < 48 && !f.reactorOn && units >= 4 && c.battery() < 75) units -= 2;
         if (static_cast<int>(want.size()) > units) want.resize(units);
         for (const auto& sys : c.systems())
             if (sys->on() && std::find(want.begin(), want.end(), sys->id()) == want.end()) s_.toggleSystem(sys->id());
@@ -251,13 +251,13 @@ private:
         auto has = [&](const char* w) { return t.find(w) != std::string::npos; };
 
         if (p_.wander) { wanderOutside(); return; }
-        if (!p_.oxygen && !s_.colony().powered) { go({55, 39}); go({44, 34}); return; }
+        if (!p_.oxygen && !s_.colony().powered()) { go({55, 39}); go({44, 34}); return; }
         if (!p_.oxygen) { waitHours(1); return; }
-        if (!p_.contact && s_.colony().powered && s_.colony().leakSealed) { waitHours(1); return; }
+        if (!p_.contact && s_.colony().powered() && s_.colony().leakSealed()) { waitHours(1); return; }
 
         // optional exploration once the base is stable
         if (p_.explore && s_.flags().contact) exploreOnce();
-        if (p_.explore && !s_.flags().generator && s_.colony().kitGiven && triedGenerator_ < 2) {
+        if (p_.explore && !s_.flags().generator && s_.colony().kitGiven() && triedGenerator_ < 2) {
             ++triedGenerator_;   // +1 power unit at the ARK-7 wreck: worth the detour in Act 2
             go(World::GENERATOR);
             note(s_.flags().generator ? "repaired the wreck generator (+1 unit)" : "generator detour failed");
@@ -361,7 +361,7 @@ private:
             if (!best) { noteOnce("no " + kind + " left on the map"); return any; }
             IVec tile = best->tile;
             go(tile);
-            if (s_.player().suit < 40 && s_.outside()) goHome();
+            if (s_.player().suit() < 40 && s_.outside()) goHome();
             any = true;
         }
         home();
@@ -400,7 +400,7 @@ private:
     }
     void prepareStorm() {
         // restart the reactor before Hour 48 if possible; otherwise sit tight and let the batteries charge
-        if (!s_.flags().reactorOn && s_.flags().hatchCut && s_.flags().stormWarned && s_.colony().battery < 70) {
+        if (!s_.flags().reactorOn && s_.flags().hatchCut && s_.flags().stormWarned && s_.colony().battery() < 70) {
             if (!p_.reactorBySelf && p_.delegate && crewFree(1) && hasOption(1, "reactor")) { talk(1, "reactor"); return; }
             if (p_.reactorBySelf) { go(World::REACTOR); home(); return; }
         }
@@ -432,7 +432,7 @@ private:
 
     int wanderLeg_ = 0;
     void wanderOutside() {
-        if (!s_.colony().powered) { go({55, 39}); go({44, 34}); s_.toggleSystem("oxygen"); return; }
+        if (!s_.colony().powered()) { go({55, 39}); go({44, 34}); s_.toggleSystem("oxygen"); return; }
         const IVec spots[] = {{14, 46}, {7, 61}, {80, 63}, {51, 6}};
         go(spots[wanderLeg_++ % 4]);
     }

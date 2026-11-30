@@ -27,7 +27,7 @@ public:
     void debugPuzzle(PuzzleKind k);
     void debugClosePuzzle() { puzzle_.reset(); }
     void debugPause(bool open) { if (open) pause_.open(); else pause_.close(); }
-    void debugStorm(bool on) { session_.colony().storm = on; weather_.setStorm(on); }
+    void debugStorm(bool on) { session_.colony().setStorm(on); weather_.setStorm(on); }
 
 private:
     void routeInput();

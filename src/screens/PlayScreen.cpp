@@ -10,8 +10,8 @@ PlayScreen::PlayScreen(Game& game, const SaveData* save) : Screen(game), session
     if (save) session_.loadFrom(*save);
     world_.bake(session_.world());
     hud_.reset(session_);
-    weather_.setStorm(session_.colony().storm);
-    game.audio().playMusic(session_.colony().storm ? "music_intro" : "music_game", 0.45f);
+    weather_.setStorm(session_.colony().storm());
+    game.audio().playMusic(session_.colony().storm() ? "music_intro" : "music_game", 0.45f);
 }
 
 void PlayScreen::debugPuzzle(PuzzleKind k) {

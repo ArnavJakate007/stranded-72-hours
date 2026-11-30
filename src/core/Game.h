@@ -12,7 +12,7 @@
 
 struct Settings {
     int textSpeed = 0;            // 0 normal (0.03 s per letter), 1 fast, 2 instant
-    float clockMultiplier = 4;    // 1 = the documented 60 s per game hour
+    float clockMultiplier = 2;    // 1 = the documented 60 s per game hour; overwritten from data/balance.txt at startup
     bool sound = true;
     float letterSeconds() const { return textSpeed == 0 ? 0.03f : textSpeed == 1 ? 0.012f : 0.0f; }
 };

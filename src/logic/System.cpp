@@ -25,7 +25,7 @@ void CommsSystem::applyHour(Colony& c) { c.chargeTransmitter(charge_); }
 
 GreenhouseSystem::GreenhouseSystem(float refill) : System("greenhouse", "GREENHOUSE", "Food +3/h after 8 h of growth", false), refill_(refill) {}
 void GreenhouseSystem::applyHour(Colony& c) {
-    if (++c.greenhouseGrow > 8) c.bar(Bar::Food) += refill_;   // seedlings need 8 hours of light first
+    if (c.growGreenhouse() > 8) c.bar(Bar::Food) += refill_;   // seedlings need 8 hours of light first
 }
 float GreenhouseSystem::barEffect(Bar b) const { return b == Bar::Food ? refill_ : 0.0f; }
 

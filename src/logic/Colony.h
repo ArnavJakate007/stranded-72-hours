@@ -2,6 +2,7 @@
 #include "logic/CrewMember.h"
 #include "logic/Resource.h"
 #include "logic/System.h"
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <set>
@@ -72,15 +73,31 @@ public:
     const std::set<std::string>& damaged() const { return damaged_; }
     float colonyHealth() const;           // average of the four bars (status reports)
 
-    bool powered = false;       // Power Core restored (T1)
-    bool leakSealed = false;    // T2
-    bool kitGiven = false;      // T4
-    bool storm = false;         // Hours 48-52: warmth drains twice as fast
-    bool mainPowerOut = false;  // storm knocked out main power; the reactor brings it back (T13)
-    float battery = 0.0f;       // charged by unused power units (T12: above 70% the colony rides out the storm)
-    int greenhouseGrow = 0;     // hours of growth; food only comes after 8 (T10)
-    int zeroOxygenHours = 0;
-    Trust trust;
+    bool powered() const { return powered_; }              // Power Core restored (T1)
+    void setPowered(bool v) { powered_ = v; }
+    bool leakSealed() const { return leakSealed_; }         // T2
+    void setLeakSealed(bool v) { leakSealed_ = v; }
+    bool kitGiven() const { return kitGiven_; }             // T4
+    void setKitGiven(bool v) { kitGiven_ = v; }
+    bool storm() const { return storm_; }                   // Hours 48-52: warmth drains twice as fast
+    void setStorm(bool v) { storm_ = v; }
+    bool mainPowerOut() const { return mainPowerOut_; }     // storm knocked out main power; the reactor brings it back (T13)
+    void setMainPowerOut(bool v) { mainPowerOut_ = v; }
+    float battery() const { return battery_; }              // charged by unused power units (T12: above 70% rides out the storm)
+    void setBattery(float v) { battery_ = std::clamp(v, 0.0f, 100.0f); }
+    void addBattery(float amount) { setBattery(battery_ + amount); }
+    int greenhouseGrow() const { return greenhouseGrow_; }   // hours of growth; food only comes after 8 (T10)
+    void setGreenhouseGrow(int v) { greenhouseGrow_ = v; }
+    int growGreenhouse() { return ++greenhouseGrow_; }
+    int zeroOxygenHours() const { return zeroOxygenHours_; }
+    void setZeroOxygenHours(int v) { zeroOxygenHours_ = v; }
+    const Trust& trust() const { return trust_; }
+    int trustPercent() const { return trust_.percent(); }
+    void addTrust(int weight, bool byCrew) {
+        trust_.totalWeight += weight;
+        if (byCrew) trust_.crewWeight += weight;
+    }
+    void setTrust(int crewWeight, int totalWeight) { trust_.crewWeight = crewWeight; trust_.totalWeight = totalWeight; }
 
 private:
     const Balance& balance_;
@@ -90,4 +107,13 @@ private:
     int powerUnits_ = 0;
     float transmitter_ = 0.0f;
     std::set<std::string> damaged_;
+    bool powered_ = false;
+    bool leakSealed_ = false;
+    bool kitGiven_ = false;
+    bool storm_ = false;
+    bool mainPowerOut_ = false;
+    float battery_ = 0.0f;
+    int greenhouseGrow_ = 0;
+    int zeroOxygenHours_ = 0;
+    Trust trust_;
 };

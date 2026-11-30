@@ -178,3 +178,10 @@ std::vector<TalkOption> Session::talkOptions(int crewIndex) {
     return out;
 }
 
+std::vector<TalkOption> Session::reactorConfirmOptions() {
+    std::vector<TalkOption> out;
+    out.push_back({reactorLabel(2), [this] { startPuzzle(PuzzleKind::Sequence, 2, [this] { restartReactor("kiran"); }, reactorLabel(2), 30); }});
+    out.push_back({"Not yet", [this] { sound("click"); }});
+    return out;
+}
+

@@ -114,6 +114,7 @@ void PlayScreen::handleEvents() {
                 choice_.open(m.id(), m.name(), session_.talkOptions(e.value));
                 break;
             }
+            case EventType::OpenReactorConfirm: choice_.open("reactor", "REACTOR", session_.reactorConfirmOptions()); break;
             case EventType::SaveGame: game_.saves().writeSave(session_.snapshot()); break;
             case EventType::Storm:
                 if (e.text == "start") {

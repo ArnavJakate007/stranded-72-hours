@@ -217,6 +217,29 @@ int main() {
                 s.summary().trustPercent, s.summary().truth ? "yes" : "no", s.summary().roughLanding ? "yes" : "no");
     CHECK(s.summary().code == "E1", "ending E1: We Held Together");
 
+    std::puts("Reactor restart: confirm step before the puzzle");
+    {
+        Session r(data);
+        r.debugRestorePower();
+        r.colony().setMainPowerOut(true);
+        auto a = r.actionAt(World::REACTOR);
+        CHECK(a.has_value() && a->label.find("Restart the reactor") != std::string::npos, "Kiran's reactor prompt names the action");
+        CHECK(a->puzzle == PuzzleKind::None, "interacting opens a confirm instead of jumping straight into the puzzle");
+        if (a->run) a->run();
+        { SessionEvent e; bool sawConfirm = false; while (r.pollEvent(e)) sawConfirm |= e.type == EventType::OpenReactorConfirm; CHECK(sawConfirm, "the confirm-open event fires"); }
+        CHECK(r.pendingPuzzle() == PuzzleKind::None, "no puzzle starts before the player answers the confirm");
+        auto options = r.reactorConfirmOptions();
+        CHECK(options.size() == 2, "the confirm offers go-in and not-yet");
+        for (auto& o : options)
+            if (o.label.find("Not yet") != std::string::npos) o.run();   // decline first: must change nothing
+        CHECK(r.pendingPuzzle() == PuzzleKind::None && !r.flags().reactorOn, "declining leaves the reactor untouched");
+        for (auto& o : options)
+            if (o.label.find("Restart") != std::string::npos) o.run();   // then accept
+        CHECK(r.pendingPuzzle() == PuzzleKind::Sequence, "accepting starts the real repair puzzle");
+        r.puzzleFinished(true);
+        CHECK(r.flags().reactorOn && !r.colony().mainPowerOut(), "solving it brings main power back");
+    }
+
     std::puts("Failure endings");
     s.newRun();
     s.debugRestorePower();

@@ -18,7 +18,7 @@
 
 // Messages from the rules to the display side. The logic never draws or plays sound itself (NFR-12);
 // the play screen reads these events and reacts.
-enum class EventType { Sound, Toast, Message, OpenPanel, StartPuzzle, ActBanner, ZoneBanner, Shake, Flash, OpenTalk, SaveGame, Storm, Ending };
+enum class EventType { Sound, Toast, Message, OpenPanel, StartPuzzle, ActBanner, ZoneBanner, Shake, Flash, OpenTalk, OpenReactorConfirm, SaveGame, Storm, Ending };
 enum class Tone { Info, Good, Warn, Bad };
 
 struct SessionEvent {
@@ -98,6 +98,9 @@ public:
     std::vector<std::pair<std::string, std::string>> tasksFor(const CrewMember& c) const;   // label, job id
     bool assignFirstTask(int crewIndex);
     std::vector<TalkOption> talkOptions(int crewIndex);
+    // Yes/no choice shown before Kiran restarts the reactor himself (T13): same stakes as the
+    // crew-delegation label, but asked outright instead of risked on a single keypress.
+    std::vector<TalkOption> reactorConfirmOptions();
     void puzzleFinished(bool solved);
     void cancelPuzzle();
 

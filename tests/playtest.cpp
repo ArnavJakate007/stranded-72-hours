@@ -402,7 +402,18 @@ private:
         // restart the reactor before Hour 48 if possible; otherwise sit tight and let the batteries charge
         if (!s_.flags().reactorOn && s_.flags().hatchCut && s_.flags().stormWarned && s_.colony().battery() < 70) {
             if (!p_.reactorBySelf && p_.delegate && crewFree(1) && hasOption(1, "reactor")) { talk(1, "reactor"); return; }
-            if (p_.reactorBySelf) { go(World::REACTOR); home(); return; }
+            if (p_.reactorBySelf) {
+                go(World::REACTOR);
+                wait(1.0f, true);   // open the reactor confirm and choose to go in
+                for (auto& o : s_.reactorConfirmOptions())
+                    if (o.label.find("reactor") != std::string::npos) {
+                        o.run();
+                        note("confirmed: " + o.label);
+                        break;
+                    }
+                home();
+                return;
+            }
         }
         home();
         waitHours(0.5f);

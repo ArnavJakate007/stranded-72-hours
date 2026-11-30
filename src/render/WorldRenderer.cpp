@@ -616,11 +616,16 @@ void WorldRenderer::drawLabels(Session& s, const LightMap& lights, const Cam& ca
         for (size_t i = 0; i < dots; ++i) {
             float x = trail[i].x * 16 + 8.0f, y = trail[i].y * 16 + 8.0f;
             if (!cam.sees(x - 4, y - 4, 8, 8)) continue;
+            IVec step{trail[i + 1].x - trail[i].x, trail[i + 1].y - trail[i].y};   // the direction Kiran walks through this point
             float phase = std::fmod(t * 1.6f - static_cast<float>(i) * 0.35f, 1.0f);
             if (phase < 0) phase += 1.0f;
-            float size = 2.0f + (phase < 0.5f ? phase : 1.0f - phase) * 1.5f;   // a pulse travels along the trail
-            R(x - size / 2.0f - 0.5f, y - size / 2.0f - 0.5f, size + 1.0f, size + 1.0f, 0x000000, 90);   // thin halo, just enough contrast on bright ground
-            R(x - size / 2.0f, y - size / 2.0f, size, size, 0xEF9F27, 230);
+            float pulse = phase < 0.5f ? phase : 1.0f - phase;   // a pulse travels along the trail
+            unsigned char a = static_cast<unsigned char>(150 + pulse * 105);
+            // a tiny 3-row pixel chevron, tapering toward the tip in the direction Kiran walks next
+            if (step.y > 0) { R(x - 2, y - 1, 5, 1, 0xEF9F27, a); R(x - 1, y, 3, 1, 0xEF9F27, a); R(x, y + 1, 1, 1, 0xEF9F27, a); }
+            else if (step.y < 0) { R(x - 2, y + 1, 5, 1, 0xEF9F27, a); R(x - 1, y, 3, 1, 0xEF9F27, a); R(x, y - 1, 1, 1, 0xEF9F27, a); }
+            else if (step.x > 0) { R(x - 1, y - 2, 1, 5, 0xEF9F27, a); R(x, y - 1, 1, 3, 0xEF9F27, a); R(x + 1, y, 1, 1, 0xEF9F27, a); }
+            else { R(x + 1, y - 2, 1, 5, 0xEF9F27, a); R(x, y - 1, 1, 3, 0xEF9F27, a); R(x - 1, y, 1, 1, 0xEF9F27, a); }
         }
     }
     // bouncing marker over the current goal

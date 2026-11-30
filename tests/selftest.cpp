@@ -153,13 +153,18 @@ int main() {
         }
 
         // --- restartReactor("kiran") stops before flipping reactorOn if hurtKiran ends the run ---
+        // `ended` only goes true once hurtKiran actually ran, so a wrongly-reordered check (ended()
+        // tested before hurtKiran is called) would leave reactorOn true and hurt false -- catching the
+        // exact regression this guards, not just the already-true case.
         {
+            bool hurt = false, dead = false;
             auto cb = noopCallbacks();
-            cb.ended = [] { return true; };
+            cb.hurtKiran = [&](float, const std::string&) { hurt = true; dead = true; };
+            cb.ended = [&] { return dead; };
             StoryDirector story(c, w, p, gc, pf, stock, dq, data.balance, cb);
             story.reset();
             story.restartReactor("kiran");
-            CHECK(!story.flags().reactorOn, "restartReactor stops before setting reactorOn when hurtKiran ends the run");
+            CHECK(hurt && !story.flags().reactorOn, "restartReactor calls hurtKiran, then stops before setting reactorOn once ended() goes true");
         }
 
         // --- waitForWindow() stops ticking as soon as the injected `ended` callback goes true ---
@@ -239,6 +244,7 @@ int main() {
     {
         Session r2(data);
         r2.debugRestorePower();
+        r2.debugOpenGate();
         auto use2 = [&](IVec t) { if (auto a = r2.actionAt(t)) if (a->run) a->run(); };
         use2({66, 44});   // Scrap
         use2({70, 58});   // Scrap
@@ -252,6 +258,7 @@ int main() {
         use2(r2.world().bracePoints()[0]);     // StoryDirector-owned: a brace placed
         use2(r2.world().lightMounts()[0]);     // StoryDirector-owned: a landing light lit
         use2(r2.world().reactorHatch()[0]);    // StoryDirector-owned: hatchCut flag set (needs the Cutter, already taken above)
+        use2(r2.world().padDebris()[0]);       // StoryDirector-owned: a pad debris pile cleared (gate opened above so the action is available)
         SaveData snap2 = r2.snapshot();
 
         Session r3(data);
@@ -269,6 +276,7 @@ int main() {
         CHECK(r3.braces()[0] == r2.braces()[0] && r3.braces()[0], "StoryDirector: a placed brace round-trips through save/load");
         CHECK(r3.lights()[0] == r2.lights()[0] && r3.lights()[0], "StoryDirector: a lit landing light round-trips through save/load");
         CHECK(r3.flags().hatchCut == r2.flags().hatchCut && r3.flags().hatchCut, "StoryDirector: a StoryFlags bit (hatchCut) round-trips through save/load");
+        CHECK(r3.padCleared()[0] == r2.padCleared()[0] && r3.padCleared()[0], "StoryDirector: a cleared pad debris pile round-trips through save/load");
     }
 
     std::puts("Quest chain, played through the real rules");
@@ -332,6 +340,15 @@ int main() {
     use(World::ANTENNA);
     drain();
     CHECK(s.flags().contact && !s.ended(), "HALCYON contacted, the run goes on");
+    {
+        // contactHour_ sets reportTarget() away from its 60-fallback; round-trip it through save/load
+        // to catch a save/load gap that would silently leave a fresh Session on the fallback value.
+        int targetBefore = s.reportTarget();
+        SaveData contactSnap = s.snapshot();
+        Session r4(data);
+        r4.loadFrom(contactSnap);
+        CHECK(targetBefore != 60 && r4.reportTarget() == targetBefore, "StoryDirector: contactHour_ (via reportTarget()) round-trips through save/load, not the 60-fallback");
+    }
 
     std::puts("Acts 3 and 4, delegating to the crew");
     auto delegate = [&](int crew, const std::string& word) {

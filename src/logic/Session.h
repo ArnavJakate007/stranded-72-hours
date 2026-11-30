@@ -142,6 +142,7 @@ public:
     // Test hooks used only by the automated smoke test and the self-test.
     void debugTeleport(IVec t) { player_.teleport(t); player_.setWasInside(world_.roomAt(t.x, t.y) != "out"); zone_ = nullptr; }
     void debugRestorePower() { story_.restorePower(); }
+    void debugOpenGate() { world_.openGate(); }
     void debugSkipTo(float hour);
 
 private:

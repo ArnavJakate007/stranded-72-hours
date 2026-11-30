@@ -17,8 +17,8 @@ void Session::buildQuests() {
     auto commsBuilt = [this] { return colony_.system("comms")->built(); };
 
     // ---- Act 1: Dark
-    add(1, txt("Find the power cell in Storage (south-east room)."), [this] { return colony_.powered || has("Power cell"); }, [this] { return itemTile("Power cell"); });
-    add(1, txt("Bring the cell to the Power Core (west room)."), [this] { return colony_.powered; }, fixed({43, 34}));
+    add(1, txt("Find the power cell in Storage (south-east room)."), [this] { return colony_.powered() || has("Power cell"); }, [this] { return itemTile("Power cell"); });
+    add(1, txt("Bring the cell to the Power Core (west room)."), [this] { return colony_.powered(); }, fixed({43, 34}));
     add(1, txt("Open the Power Panel. Switch OXYGEN on."), [this] { return flags_.oxygenOnce; }, fixed({43, 35}));
     add(1, txt("Get sealant from the Medical Bay cabinet."), [this] { return flags_.sealantTaken; }, fixed({58, 27}));
     add(1,
@@ -27,13 +27,13 @@ void Session::buildQuests() {
             if (a.job() == "leak") return "Arjun is sealing the leak: " + std::to_string(a.hoursLeft()) + "h left.";
             return std::string("Seal the O2 Plant leak, or give the job to Arjun.");
         },
-        [this] { return colony_.leakSealed; },
+        [this] { return colony_.leakSealed(); },
         [this]() -> std::optional<IVec> { if (colony_.crew()[1].job() == "leak") return std::nullopt; return World::LEAK; });
     add(1, txt("Hana is missing. Take the cutter from Storage."), [this] { return hasTool("Cutter") || hana().state() != CrewState::Missing; }, fixed({55, 37}));
     add(1, txt("Follow Hana's beacon to the Wreck Field (SE)."), [this] { return hana().state() != CrewState::Missing; }, fixed(World::HANA_TRAP));
     add(1, txt("Bring Hana to the Medical Bay. She follows you."), [this] { return hana().state() != CrewState::Missing && hana().state() != CrewState::Following; }, fixed({57, 30}));
-    add(1, txt("Find the trauma kit in the ARK-7 cargo bay."), [this] { return colony_.kitGiven || has("Trauma kit") || !hana().alive(); }, [this] { return itemTile("Trauma kit"); });
-    add(1, txt("Give Elena the trauma kit. Keep MEDICAL on."), [this] { return colony_.kitGiven || !hana().alive(); }, fixed({56, 30}));
+    add(1, txt("Find the trauma kit in the ARK-7 cargo bay."), [this] { return colony_.kitGiven() || has("Trauma kit") || !hana().alive(); }, [this] { return itemTile("Trauma kit"); });
+    add(1, txt("Give Elena the trauma kit. Keep MEDICAL on."), [this] { return colony_.kitGiven() || !hana().alive(); }, fixed({56, 30}));
 
     // ---- Act 2: The Signal
     add(2, txt("Get the antenna dish from the ARK-7 cargo bay."), [this, commsBuilt] { return commsBuilt() || has("Antenna dish"); }, [this] { return itemTile("Antenna dish"); });
@@ -101,13 +101,13 @@ void Session::buildQuests() {
         });
     add(3,
         [this] {
-            if (colony_.mainPowerOut && colony_.storm) return std::string("Main power is out! Send a crew member to the reactor, or go yourself after Hour 52.");
-            if (colony_.mainPowerOut) return std::string("Main power is out! Restart the reactor, or send a crew member.");
-            if (colony_.storm) return std::string("Ride out the storm until Hour 52. Stay inside.");
-            return "Storm at Hour 48. Keep units free: batteries " + fmt0(colony_.battery) + "% (70% is safe).";
+            if (colony_.mainPowerOut() && colony_.storm()) return std::string("Main power is out! Send a crew member to the reactor, or go yourself after Hour 52.");
+            if (colony_.mainPowerOut()) return std::string("Main power is out! Restart the reactor, or send a crew member.");
+            if (colony_.storm()) return std::string("Ride out the storm until Hour 52. Stay inside.");
+            return "Storm at Hour 48. Keep units free: batteries " + fmt0(colony_.battery()) + "% (70% is safe).";
         },
-        [this] { return flags_.stormPassed && !colony_.mainPowerOut; },
-        [this]() -> std::optional<IVec> { if (colony_.mainPowerOut && !colony_.storm) return World::REACTOR; return std::nullopt; });
+        [this] { return flags_.stormPassed && !colony_.mainPowerOut(); },
+        [this]() -> std::optional<IVec> { if (colony_.mainPowerOut() && !colony_.storm()) return World::REACTOR; return std::nullopt; });
     add(3, [this] { return "Repair storm damage at the Power Core: " + std::to_string(colony_.damaged().size()) + " system(s)."; },
         [this] { return flags_.stormPassed && colony_.damaged().empty(); }, fixed({43, 34}));
 
@@ -168,8 +168,8 @@ void Session::buildQuests() {
 // Emergencies outrank the story goal: low suit air first, then a critical colony bar that the player
 // can fix right now (switch a system on, or open the emergency water).
 Session::Urgent Session::urgent() const {
-    if (outside() && player_.suit <= bal_.get("suit_warning")) return {"Suit air is low! Get back inside the base now.", IVec{50, 42}, false};
-    if (!colony_.powered || colony_.mainPowerOut || ended_) return {};
+    if (outside() && player_.suit() <= bal_.get("suit_warning")) return {"Suit air is low! Get back inside the base now.", IVec{50, 42}, false};
+    if (!colony_.powered() || colony_.mainPowerOut() || ended_) return {};
     const float crit = bal_.get("low_bar_threshold");
     struct Fix { Bar bar; const char* system; const char* name; };
     static const Fix fixes[] = {{Bar::Oxygen, "oxygen", "Oxygen"}, {Bar::Warmth, "heater", "Warmth"}, {Bar::Water, "purifier", "Water"}, {Bar::Food, "greenhouse", "Food"}};
@@ -199,6 +199,36 @@ std::optional<IVec> Session::goalTarget() const {
     if (!u.text.empty()) return u.target;
     const Objective* o = quests_.current();
     return o ? o->target() : std::nullopt;
+}
+
+const std::vector<IVec>& Session::goalPath() const {
+    std::optional<IVec> target = goalTarget();
+    IVec from = player_.tile();
+    if (!target) {
+        cachedGoalPath_.clear();
+        cachedGoalFrom_.reset();
+        cachedGoalTo_.reset();
+        return cachedGoalPath_;
+    }
+    if (cachedGoalFrom_ && *cachedGoalFrom_ == from && cachedGoalTo_ && *cachedGoalTo_ == *target) return cachedGoalPath_;
+    cachedGoalFrom_ = from;
+    cachedGoalTo_ = target;
+    cachedGoalPath_.clear();
+    // many goal tiles are an item, an NPC or a solid object: Kiran interacts with them from next door,
+    // not by standing on them, so route to the nearest reachable neighbor instead (same idea as clickTile).
+    bool standable = canStand(*target);
+    std::vector<IVec> goals;
+    if (standable) goals.push_back(*target);
+    for (Dir d : {Dir::Up, Dir::Down, Dir::Left, Dir::Right}) {
+        IVec v = dirVec(d), n{target->x + v.x, target->y + v.y};
+        if (canStand(n) && world_.passEdge(n, *target) && std::find(goals.begin(), goals.end(), n) == goals.end()) goals.push_back(n);
+    }
+    if (!goals.empty()) {
+        auto path = pathfinder_.find(from, goals, [this](IVec a, IVec b) { return canMove(a, b); });
+        if (path) cachedGoalPath_ = *path;
+    }
+    if (!standable && (cachedGoalPath_.empty() ? from != *target : cachedGoalPath_.back() != *target)) cachedGoalPath_.push_back(*target);
+    return cachedGoalPath_;
 }
 
 int Session::reportTarget() const { return contactHour_ == 8 ? 40 : contactHour_ == 16 ? 50 : 60; }

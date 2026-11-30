@@ -51,7 +51,7 @@ int main() {
     bool threw = false;
     try { c.switchOn("oxygen"); } catch (const PowerException& e) { threw = e.reason() == PowerException::Reason::NoPower; }
     CHECK(threw, "switching on before the core is repaired throws NoPower");
-    c.powered = true;
+    c.setPowered(true);
     c.setPowerUnits(2);
     c.switchOn("oxygen");
     c.switchOn("medical");
@@ -104,11 +104,16 @@ int main() {
     use({55, 39});
     CHECK(s.has("Power cell"), "picked up the power cell");
     use({44, 34});
-    CHECK(s.colony().powered && s.colony().powerUnits() == 2 && s.clock().running(), "Power Core repaired: 2 units, clock running");
+    CHECK(s.colony().powered() && s.colony().powerUnits() == 2 && s.clock().running(), "Power Core repaired: 2 units, clock running");
     s.toggleSystem("oxygen");
+    // the goal here (sealant in a cabinet) sits on a non-standable tile: regression check for the
+    // breadcrumb trail, which must route to a reachable neighbor instead of pathfinding onto it directly.
+    CHECK(s.goalTarget().has_value(), "breadcrumb: a goal target exists mid-run");
+    CHECK(!s.goalPath().empty(), "breadcrumb: a route exists to a non-standable goal tile (cabinet/item/NPC)");
+    CHECK(s.goalPath().back() == *s.goalTarget(), "breadcrumb: the path ends exactly on the goal tile");
     use({58, 27});
     use(World::LEAK);
-    CHECK(s.colony().leakSealed, "oxygen leak sealed");
+    CHECK(s.colony().leakSealed(), "oxygen leak sealed");
     use({55, 37});
     CHECK(s.hasTool("Cutter"), "took the cutter");
     use(World::HANA_TRAP);
@@ -123,7 +128,7 @@ int main() {
     s.toggleSystem("medical");
     for (auto& o : s.talkOptions(2))
         if (o.label == "Give trauma kit") o.run();
-    CHECK(s.colony().kitGiven, "kit given to Elena");
+    CHECK(s.colony().kitGiven(), "kit given to Elena");
     s.debugTeleport({52, 44});
     CHECK(walkTo({50, 30}), "walked back inside: parts stored in cargo");
     for (IVec t : {IVec{12, 43}, IVec{7, 61}, IVec{66, 44}, IVec{70, 58}}) use(t);
@@ -190,7 +195,7 @@ int main() {
     skip(47.5f);
     CHECK(s.flags().reactorOn && s.colony().crewById("arjun")->alive(), "reactor online, medical stock saved Arjun");
     skip(53);
-    CHECK(s.flags().stormPassed && !s.colony().mainPowerOut && s.colony().damaged().empty(), "storm passed with no damage");
+    CHECK(s.flags().stormPassed && !s.colony().mainPowerOut() && s.colony().damaged().empty(), "storm passed with no damage");
     skip(60.5f);
     CHECK(s.clock().act() == 4 && s.world().gateOpen(), "Act 4: the landing zone gate is open");
     use({91, 52});

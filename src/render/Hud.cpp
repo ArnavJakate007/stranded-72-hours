@@ -62,31 +62,9 @@ void Hud::update(float dt, const Session& s) {
     if (s.player().tile() != IVec{50, 30}) hintTime_ -= dt;
 }
 
-void Hud::drawWaypoint(Session& s, float t) const {
-    auto tg = s.goalTarget();
-    if (!tg) return;
-    const Player& p = s.player();
-    // same camera rule as the play screen: centred on Kiran, clamped to the world edges
-    Cam cam = Cam::follow(p.pixelX(), p.pixelY());   // same camera rule as the play screen
-    float camX = static_cast<float>(cam.x), camY = static_cast<float>(cam.y);
-    float x = tg->x * 16 + 8 - camX, y = tg->y * 16 + 8 - camY;
-    if (x > 8 && y > 48 && x < 632 && y < 352) return;
-    float cx = 320, cy = 180, dx = x - cx, dy = y - cy;
-    float k = std::min(std::fabs(180 / (dx == 0 ? 1e-6f : dx)), std::fabs(120 / (dy == 0 ? 1e-6f : dy)));
-    float ax = std::round(cx + dx * k), ay = std::round(cy + dy * k);
-    float ang = std::atan2(dy, dx);
-    float pulse = std::sin(t * 6) > 0 ? 1.0f : 0.0f;
-    auto rot = [&](float lx, float ly) { return Vector2{ax + lx * std::cos(ang) - ly * std::sin(ang), ay + lx * std::sin(ang) + ly * std::cos(ang)}; };
-    DrawTriangle(rot(10 + pulse, 0), rot(-6, -8), rot(-6, 8), pal::PanelEdge);
-    DrawTriangle(rot(8 + pulse, 0), rot(-4, -6), rot(-4, 6), pal::Amber);
-    int dist = static_cast<int>(std::lround(std::hypot(tg->x - p.tile().x, tg->y - p.tile().y)));
-    Ui::chip(ax - 14, ay + 10, std::to_string(dist) + "m", pal::Amber, pal::rgb(0x5A4214));
-}
-
 void Hud::draw(Session& s, float t, HitList& hits, const std::function<void(const std::string&)>& openPanel, bool panelOpen) {
     const Colony& col = s.colony();
     const GameClock& clk = s.clock();
-    if (!panelOpen) drawWaypoint(s, t);
 
     // ---- status card (top left): act, hour, the clock that matters now, and what comes next
     const int hourNow = static_cast<int>(clk.hour());
@@ -112,7 +90,7 @@ void Hud::draw(Session& s, float t, HitList& hits, const std::function<void(cons
             int open = clk.openWindow(), next = clk.nextWindow();
             line = open ? "Radio window OPEN" : next ? "Next radio window H" + std::to_string(next) : "No windows left";
             lc = open ? pal::TealHi : pal::Dim;
-        } else if (col.storm) {
+        } else if (col.storm()) {
             line = "Storm until H" + std::to_string(GameClock::STORM_END);
             lc = static_cast<int>(t * 3) % 2 ? pal::Red : pal::Amber;
         } else if (!s.flags().stormPassed && hourNow >= s.stormWarningHour() && hourNow < GameClock::STORM_HOUR) {
@@ -146,11 +124,11 @@ void Hud::draw(Session& s, float t, HitList& hits, const std::function<void(cons
         else if (i < units) { Ui::rect(px, 51, 7, 5, pal::AmberDark); Ui::rect(px + 1, 52, 5, 3, pal::rgb(0x0C1320)); }
         else Ui::rect(px, 51, 7, 5, pal::rgb(0x1A2336));
     }
-    if (col.mainPowerOut) Ui::textRight("OUT", 105, 50, static_cast<int>(t * 3) % 2 ? pal::Red : pal::AmberDark);
+    if (col.mainPowerOut()) Ui::textRight("OUT", 105, 50, static_cast<int>(t * 3) % 2 ? pal::Red : pal::AmberDark);
     else Ui::textRight(std::to_string(used) + "/" + std::to_string(units), 105, 50, pal::Amber);
     if (s.flags().act3) {   // battery charge from unused units (T12)
         Ui::rect(32, 58, 53, 1, pal::rgb(0x1A2336));
-        Ui::rect(32, 58, std::round(53 * col.battery / 100.0f), 1, col.battery >= 70 ? pal::TealHi : pal::Blue);
+        Ui::rect(32, 58, std::round(53 * col.battery() / 100.0f), 1, col.battery() >= 70 ? pal::TealHi : pal::Blue);
     }
     for (int i = 0; i < 4; ++i) {
         float y = 63 + i * 15.0f;
@@ -167,7 +145,7 @@ void Hud::draw(Session& s, float t, HitList& hits, const std::function<void(cons
     // ---- suit and health: small cards that only appear when they matter
     float lowY = 130;
     if (s.outside()) {
-        float suit = s.player().suit, pct = suit / s.player().suitMax * 100;
+        float suit = s.player().suit(), pct = suit / s.player().suitMax() * 100;
         bool low = suit <= 30;
         Ui::card(6, lowY, 104, s.currentZone() ? 30 : 20, low ? pal::Red : pal::Blue);
         Ui::text("SUIT AIR", 11, lowY + 4, low ? pal::Red : pal::Ice, 1, false);
@@ -176,7 +154,7 @@ void Hud::draw(Session& s, float t, HitList& hits, const std::function<void(cons
         if (const Zone* z = s.currentZone()) Ui::text(z->name, 11, lowY + 19, pal::Dim, 1, false);
         lowY += s.currentZone() ? 34 : 24;
     }
-    float hp = s.player().health;
+    float hp = s.player().health();
     if (hp < 100) {
         bool low = hp <= 30;
         Ui::card(6, lowY, 104, 20, low ? pal::Red : pal::Elena);
@@ -189,7 +167,7 @@ void Hud::draw(Session& s, float t, HitList& hits, const std::function<void(cons
 
     // ---- goal card (top right)
     {
-        bool urgent = !s.goalText().empty() && (s.goalWantsPowerPanel() || (s.outside() && s.player().suit <= 30) || s.goalText().find("critical") != std::string::npos);
+        bool urgent = !s.goalText().empty() && (s.goalWantsPowerPanel() || (s.outside() && s.player().suit() <= 30) || s.goalText().find("critical") != std::string::npos);
         auto lines = Ui::wrap(s.goalText(), 156);
         int n = static_cast<int>(std::min<size_t>(3, lines.size()));
         float h = 16 + n * 9.0f;

@@ -24,7 +24,6 @@ public:
 
 private:
     struct BarAnim { float shown = 0, ghost = 0, hold = 0, flash = 0; };
-    void drawWaypoint(Session& s, float t) const;
     std::array<BarAnim, 4> bars_{};
     int hover_ = -1;
     std::string toast_, message_, zoneName_, zoneSub_, actA_, actB_;

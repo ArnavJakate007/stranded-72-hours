@@ -290,7 +290,7 @@ void WorldRenderer::drawEntities(Session& s, float t) const {
         CrewState hs = s.hana().state();
         if (hs == CrewState::Injured || hs == CrewState::Recovering) { R(449, 86, 8, 3, 0x101015); R(450, 89, 6, 3, 0xE6BE9A); R(447, 95, 12, 2, 0xD24A3A); }
     }
-    if (!col.leakSealed) {
+    if (!col.leakSealed()) {
         float lx = World::LEAK.x * 16.0f, ly = World::LEAK.y * 16.0f;
         R(lx + 3, ly + 6, 10, 3, 0x56617A);
         R(lx + 7, ly + 5, 2, 5, 0x2A303E);
@@ -372,7 +372,7 @@ void WorldRenderer::drawStoryProps(const Session& s, float t) const {
         const System* gh = col.system("greenhouse");
         if (gh && gh->built()) {
             bool dead = col.isDamaged("greenhouse");
-            float grow = std::min(1.0f, col.greenhouseGrow / 8.0f);
+            float grow = std::min(1.0f, col.greenhouseGrow() / 8.0f);
             for (int py : {162, 190})
                 for (int i = 0; i < 7; ++i) {
                     float x = 399 + i * 10.0f;
@@ -498,8 +498,8 @@ void WorldRenderer::drawEmissive(Session& s, const LightMap& lights, const Cam& 
             DrawTexture(mapTable_, 299, 141, withAlpha(WHITE, std::min(1.0f, cl * 1.4f)));
             R(306, 96, 10, 6, 0x5EC8FF); R(322, 96, 10, 6, 0x7BE0B0);
         }
-        float cp = col.powered ? 0.6f + 0.4f * std::sin(t * 2.4f) : 0.25f;
-        Ui::disc(kCoreX, kCoreY, 5, col.powered ? (cp > 0.7f ? pal::rgb(0xFF6A48) : pal::rgb(0xE2453A)) : pal::rgb(0x5A1A16));
+        float cp = col.powered() ? 0.6f + 0.4f * std::sin(t * 2.4f) : 0.25f;
+        Ui::disc(kCoreX, kCoreY, 5, col.powered() ? (cp > 0.7f ? pal::rgb(0xFF6A48) : pal::rgb(0xE2453A)) : pal::rgb(0x5A1A16));
         Ui::glow(kCoreX, kCoreY, 18, pal::rgb(0xFF5032), 0.35f * cp);
     }
     if (col.usedUnits())
@@ -569,12 +569,12 @@ void WorldRenderer::drawLabels(Session& s, const LightMap& lights, const Cam& ca
         tag("north", 300, 50, "O2 Plant", ox.first, ox.second);
         auto md = st("medical");
         tag("medical", 408, 62, "Medical Bay", md.first, md.second);
-        bool coreUp = col.powered && !col.mainPowerOut;
+        bool coreUp = col.powered() && !col.mainPowerOut();
         tag("eng", 166, 156, "Power Core",
-            coreUp ? std::to_string(col.usedUnits()) + "/" + std::to_string(col.powerUnits()) + " units" : col.mainPowerOut ? "Storm outage" : "Dead",
+            coreUp ? std::to_string(col.usedUnits()) + "/" + std::to_string(col.powerUnits()) + " units" : col.mainPowerOut() ? "Storm outage" : "Dead",
             coreUp ? pal::Amber : pal::Red);
         auto gh = st("greenhouse");
-        if (gh.first == "Online" && col.greenhouseGrow < 8) gh = {"Growing " + std::to_string(col.greenhouseGrow) + "/8h", pal::TealHi};
+        if (gh.first == "Online" && col.greenhouseGrow() < 8) gh = {"Growing " + std::to_string(col.greenhouseGrow()) + "/8h", pal::TealHi};
         tag("green", 416, 150, "Greenhouse", gh.first, gh.second);
         if (col.system("purifier")->built()) {
             auto pu = st("purifier");
@@ -609,6 +609,19 @@ void WorldRenderer::drawLabels(Session& s, const LightMap& lights, const Cam& ca
             Ui::rect(x, by - 1, 1, 1, shade(fg, 1.5f));
         }
     }
+    // breadcrumb trail along the real walking route to the goal (replaces the old edge-of-screen arrow)
+    if (promptsOn) {
+        const std::vector<IVec>& trail = s.goalPath();
+        size_t dots = trail.empty() ? 0 : trail.size() - 1;   // the last tile is the goal itself; the marker below covers it
+        for (size_t i = 0; i < dots; ++i) {
+            float x = trail[i].x * 16 + 8.0f, y = trail[i].y * 16 + 8.0f;
+            if (!cam.sees(x - 4, y - 4, 8, 8)) continue;
+            float phase = std::fmod(t * 1.6f - static_cast<float>(i) * 0.35f, 1.0f);
+            if (phase < 0) phase += 1.0f;
+            float size = 1.0f + (phase < 0.5f ? phase : 1.0f - phase) * 2.0f;   // a pulse travels along the trail
+            R(x - size / 2.0f, y - size / 2.0f, size, size, 0xEF9F27, 200);
+        }
+    }
     // bouncing marker over the current goal
     if (auto tg = s.goalTarget()) {
             float x = tg->x * 16 + 8.0f, y = tg->y * 16.0f;
@@ -637,7 +650,7 @@ void WorldRenderer::drawLabels(Session& s, const LightMap& lights, const Cam& ca
         R(px - 15, py - 25, std::round(30 * hp), 4, 0xEF9F27);
         Ui::textCentered(s.holdLabel(), px, py - 38, pal::Ink);
     }
-    if (!p.path.empty() && static_cast<int>(t * 3) % 2 == 0) { IVec e = p.path.back(); R(e.x * 16 + 6, e.y * 16 + 6, 4, 4, 0xEF9F27); }
+    if (!p.path().empty() && static_cast<int>(t * 3) % 2 == 0) { IVec e = p.path().back(); R(e.x * 16 + 6, e.y * 16 + 6, 4, 4, 0xEF9F27); }
     if (mouseFree) {
         int tx = static_cast<int>(std::floor(mouseWorld.x / 16)), ty = static_cast<int>(std::floor(mouseWorld.y / 16));
         if (s.world().inBounds(tx, ty)) {

@@ -14,6 +14,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <vector>
 
 // Messages from the rules to the display side. The logic never draws or plays sound itself (NFR-12);
 // the play screen reads these events and reacts.
@@ -108,9 +109,12 @@ public:
     const GameClock& clock() const { return clock_; }
     const Player& player() const { return player_; }
     const QuestLog& quests() const { return quests_; }
-    // What the Next Goal box, arrow and map marker show: the current objective, unless the suit is running out.
+    // What the Next Goal box, trail and map marker show: the current objective, unless the suit is running out.
     std::string goalText() const;
     std::optional<IVec> goalTarget() const;
+    // The walkable route from Kiran to the current goal tile, for the breadcrumb trail. Cached so it is
+    // only rebuilt when Kiran reaches a new tile or the goal changes, not every frame.
+    const std::vector<IVec>& goalPath() const;
     bool goalWantsPowerPanel() const { return urgent().panel; }   // flash the Power Panel button
     int reportTarget() const;                                      // colony health HALCYON expects at the reports
     DialogueQueue& dialogue() { return dialogue_; }
@@ -148,14 +152,14 @@ public:
     PuzzleKind pendingPuzzle() const { return pendingPuzzle_; }
     int pendingDifficulty() const { return pendingDifficulty_; }
     float pendingTimeLimit() const { return pendingTimeLimit_; }
-    bool windOn() const { return player_.gustWarning || (colony_.storm && outside()); }
+    bool windOn() const { return player_.gustWarning() || (colony_.storm() && outside()); }
     bool ended() const { return ended_; }
     const EndSummary& summary() const { return summary_; }
 
     bool pollEvent(SessionEvent& out);
 
     // Test hooks used only by the automated smoke test and the self-test.
-    void debugTeleport(IVec t) { player_.teleport(t); player_.wasInside = world_.roomAt(t.x, t.y) != "out"; zone_ = nullptr; }
+    void debugTeleport(IVec t) { player_.teleport(t); player_.setWasInside(world_.roomAt(t.x, t.y) != "out"); zone_ = nullptr; }
     void debugRestorePower() { restorePower(); }
     void debugSkipTo(float hour);
 
@@ -257,4 +261,6 @@ private:
     std::map<std::string, int> puzzleFails_;     // failures per repair, for the easier retry
     std::string pendingLabel_;
     bool autosaveDue_ = false;
+    mutable std::optional<IVec> cachedGoalFrom_, cachedGoalTo_;
+    mutable std::vector<IVec> cachedGoalPath_;
 };

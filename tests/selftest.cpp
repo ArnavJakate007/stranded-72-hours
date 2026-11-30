@@ -2,6 +2,7 @@
 // Checks the rules the SRS asks us to verify (power budget, bars clamped, reachability, task chain, save/load).
 #include "logic/PowerException.h"
 #include "logic/Session.h"
+#include "logic/Stockpile.h"
 #include <cstdio>
 #include <string>
 
@@ -32,6 +33,60 @@ int main() {
     if (!std::filesystem::exists("tests") && std::filesystem::exists("../tests")) std::filesystem::current_path("..");
     DataStore data;
     data.loadAll("data");
+
+    std::puts("Stockpile (standalone)");
+    {
+        Player sp(data.balance.geti("carry_slots"), [&data](const std::string& n) { return data.items.isHeavy(n) ? 2 : 1; });
+        std::vector<std::string> narrated;
+        Narrator narr{
+            [&](const std::string& s) { narrated.push_back("sound:" + s); },
+            [&](const std::string& s) { narrated.push_back("toast:" + s); },
+            [&](const std::string& s, Tone) { narrated.push_back("msg:" + s); },
+            [&](const std::string& s) { narrated.push_back("say:" + s); },
+        };
+        Stockpile stock(data, sp, narr);
+        stock.reset();
+
+        CHECK(stock.scrap() == 0 && stock.cables() == 0 && stock.ice() == 0, "reset starts all counters at zero");
+        CHECK(!stock.items().empty(), "reset respawns the world item list");
+
+        stock.addScrap(5);
+        CHECK(stock.scrap() == 5, "addScrap adds");
+        stock.addScrap(-8);
+        CHECK(stock.scrap() == -3, "addScrap never clamps (matches today's unclamped behavior)");
+
+        WorldItem scrapItem{"Scrap", {10, 10}, false};
+        narrated.clear();
+        stock.pickup(scrapItem);
+        CHECK(scrapItem.taken && stock.scrap() == -2, "picking up Scrap increments the counter and marks it taken");
+        CHECK(narrated.size() == 2 && narrated[1] == "toast:+1 Scrap", "pickup narrates the exact toast text");
+
+        WorldItem thermal{"Thermal layer", {0, 0}, false};
+        narrated.clear();
+        stock.pickup(thermal);
+        CHECK(stock.hasTool("Thermal layer"), "picking up a tool registers it");
+        CHECK(narrated[1] == "toast:GOT THERMAL LAYER" && narrated[2] == "msg:No more cold damage in deep zones.",
+              "tool pickup narrates its toast and follow-up message");
+
+        WorldItem recorder{"Flight recorder", {0, 0}, false};
+        narrated.clear();
+        stock.pickup(recorder);
+        CHECK(stock.storyItems().count("Flight recorder") > 0, "picking up a story item registers it");
+        CHECK(narrated.back() == "say:ins_flight_recorder", "story-item pickup queues its dialogue line");
+
+        // nearest-item lookup must use the player's live tile, not a stale copy
+        sp.teleport({5, 5});
+        stock.items().push_back({"Cables", {5, 6}, false});
+        stock.items().push_back({"Cables", {50, 50}, false});
+        auto nearest = stock.itemTile("Cables");
+        CHECK(nearest.has_value() && nearest->x == 5 && nearest->y == 6, "itemTile finds the nearest match to the player's current tile");
+
+        sp.teleport({50, 51});
+        auto nearestAfterMove = stock.itemTile("Cables");
+        CHECK(nearestAfterMove.has_value() && nearestAfterMove->x == 50 && nearestAfterMove->y == 50,
+              "itemTile re-targets after the player moves, proving it reads Player& live, not a stale copy");
+    }
+
     Session s(data);
 
     std::puts("Resource (operator overloading, clamping)");

@@ -38,3 +38,5 @@ inline int manhattan(IVec a, IVec b) { return (a.x > b.x ? a.x - b.x : b.x - a.x
 struct RGB { uint8_t r = 0, g = 0, b = 0; };
 
 enum class PuzzleKind { None, Wire, Pipe, Tune, Sequence, Cut };
+
+enum class Tone { Info, Good, Warn, Bad };

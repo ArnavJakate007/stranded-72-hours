@@ -8,6 +8,7 @@
 #include "logic/Player.h"
 #include "logic/Rng.h"
 #include "logic/SaveManager.h"
+#include "logic/Stockpile.h"
 #include "logic/World.h"
 #include <deque>
 #include <functional>
@@ -19,7 +20,6 @@
 // Messages from the rules to the display side. The logic never draws or plays sound itself (NFR-12);
 // the play screen reads these events and reacts.
 enum class EventType { Sound, Toast, Message, OpenPanel, StartPuzzle, ActBanner, ZoneBanner, Shake, Flash, OpenTalk, OpenReactorConfirm, SaveGame, Storm, Ending };
-enum class Tone { Info, Good, Warn, Bad };
 
 struct SessionEvent {
     EventType type;
@@ -43,12 +43,6 @@ struct Interaction {
 struct TalkOption {
     std::string label;
     std::function<void()> run;
-};
-
-struct WorldItem {
-    std::string name;
-    IVec tile;
-    bool taken = false;
 };
 
 struct StoryFlags {

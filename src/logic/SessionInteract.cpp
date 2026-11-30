@@ -145,7 +145,7 @@ Interaction Session::cutAction(const std::string& label, std::function<void()> o
 std::optional<Interaction> Session::actionAt(IVec t) {
     if (!world_.inBounds(t.x, t.y)) return std::nullopt;
     if (const CrewMember* m = npcAt(t)) {
-        if (m->id() == "hana" && m->state() == CrewState::Missing) return cutAction("Cut Hana free", [this] { freeHana(); });
+        if (m->id() == "hana" && m->state() == CrewState::Missing) return cutAction("Cut Hana free", [this] { story_.freeHana(); });
         int index = static_cast<int>(m - &colony_.crew()[0]);
         return Interaction{m->name(), 0, PuzzleKind::None, 0, [this, index] { openTalk(index); }};
     }
@@ -166,14 +166,14 @@ std::optional<Interaction> Session::actionAt(IVec t) {
 
     if (n == "Power Core") {
         if (!colony_.powered()) {
-            if (has("Power cell")) return Interaction{"Repair Power Core", 0, PuzzleKind::Wire, 0, [this] { restorePower(); }};
+            if (has("Power cell")) return Interaction{"Repair Power Core", 0, PuzzleKind::Wire, 0, [this] { story_.restorePower(); }};
             return inspect("Power Core", "ins_core_dead");
         }
-        if (has("Generator coil") && !flags_.coilInstalled) return Interaction{"Install the coil", 0, PuzzleKind::Wire, 1, [this] { installCoil(); }};
+        if (has("Generator coil") && !story_.flags().coilInstalled) return Interaction{"Install the coil", 0, PuzzleKind::Wire, 1, [this] { story_.installCoil(); }};
         if (!colony_.damaged().empty()) {
             std::string id = *colony_.damaged().begin();
             PuzzleKind k = id == "purifier" ? PuzzleKind::Pipe : PuzzleKind::Wire;
-            return Interaction{"Repair " + colony_.system(id)->name(), 0, k, 1, [this] { repairNext(true); }};
+            return Interaction{"Repair " + colony_.system(id)->name(), 0, k, 1, [this] { story_.repairNext(true); }};
         }
         return openPanel("Power Panel", "power");
     }
@@ -184,9 +184,9 @@ std::optional<Interaction> Session::actionAt(IVec t) {
                                {has("Antenna dish") ? "have" : "missing", has("Amplifier") ? "have" : "missing",
                                 has("Large power cell") ? "have" : "missing", std::to_string(stock_.scrap())});
             if (colony_.crew()[0].job() == "tx") return inspect("Comms Console", "ins_maya_building");
-            return Interaction{"Build transmitter", 0, PuzzleKind::Wire, 1, [this] { buildTransmitter(true); }};
+            return Interaction{"Build transmitter", 0, PuzzleKind::Wire, 1, [this] { story_.buildTransmitter(true); }};
         }
-        if (!flags_.transmitterTaken && !flags_.contact) {
+        if (!story_.flags().transmitterTaken && !story_.flags().contact) {
             if (colony_.transmitter() >= 100.0f)
                 return Interaction{"Take transmitter", 0, PuzzleKind::None, 0, [this] {
                                        if (!player_.carry().add("Transmitter")) {
@@ -194,7 +194,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
                                            sound("buzz");
                                            return;
                                        }
-                                       flags_.transmitterTaken = true;
+                                       story_.flags().transmitterTaken = true;
                                        colony_.switchOff("comms");
                                        sound("pick");
                                        toast("TRANSMITTER TAKEN");
@@ -206,17 +206,17 @@ std::optional<Interaction> Session::actionAt(IVec t) {
     }
     if (n == "Oxygen Leak") {
         if (colony_.leakSealed()) return inspect("Pipe", "ins_pipe_ok");
-        if (has("Sealant") && colony_.crew()[1].job() != "leak") return Interaction{"Seal the leak", 0, PuzzleKind::Pipe, 0, [this] { sealLeak(true); }};
+        if (has("Sealant") && colony_.crew()[1].job() != "leak") return Interaction{"Seal the leak", 0, PuzzleKind::Pipe, 0, [this] { story_.sealLeak(true); }};
         return inspect("Oxygen Leak", "ins_leak");
     }
     if (n == "Medical Cabinet") {
-        if (flags_.sealantTaken) return inspect("Cabinet", "ins_cabinet");
+        if (story_.flags().sealantTaken) return inspect("Cabinet", "ins_cabinet");
         return Interaction{"Take sealant", 0, PuzzleKind::None, 0, [this] {
                                if (!player_.carry().add("Sealant")) {
                                    message("Hands full.", Tone::Bad);
                                    return;
                                }
-                               flags_.sealantTaken = true;
+                               story_.flags().sealantTaken = true;
                                sound("pick");
                                toast("GOT SEALANT");
                            }};
@@ -239,11 +239,11 @@ std::optional<Interaction> Session::actionAt(IVec t) {
                            {fmt0(h.hp()), colony_.kitGiven() ? (colony_.isOn("medical") ? "Stabilizing." : "Needs Medical powered.") : "Needs the trauma kit and Medical power."});
         return inspect("Bed", "ins_bed");
     }
-    if (n == "Debris") return cutAction("Cut Hana free", [this] { freeHana(); });
+    if (n == "Debris") return cutAction("Cut Hana free", [this] { story_.freeHana(); });
     if (n == "Wreck Generator") {
-        if (flags_.generator) return inspect("Generator", "ins_gen_ok");
+        if (story_.flags().generator) return inspect("Generator", "ins_gen_ok");
         return Interaction{"Repair generator", 0, PuzzleKind::Sequence, 0, [this] {
-                               flags_.generator = true;
+                               story_.flags().generator = true;
                                recomputeUnits();
                                sound("hum");
                                toast("+1 POWER UNIT");
@@ -251,33 +251,33 @@ std::optional<Interaction> Session::actionAt(IVec t) {
                            }};
     }
     if (n == "Antenna Site") {
-        if (flags_.contact) return inspect("Antenna", "ins_antenna_done");
-        if (!flags_.antenna) {
-            if (player_.carry().contains("Transmitter")) return Interaction{"Set up antenna", 2.0f, PuzzleKind::None, 0, [this] { placeAntenna(); }};
+        if (story_.flags().contact) return inspect("Antenna", "ins_antenna_done");
+        if (!story_.flags().antenna) {
+            if (player_.carry().contains("Transmitter")) return Interaction{"Set up antenna", 2.0f, PuzzleKind::None, 0, [this] { story_.placeAntenna(); }};
             return inspect("Antenna Site", "ins_antenna_site");
         }
-        if (clock_.openWindow()) return Interaction{"Align antenna", 0, PuzzleKind::Tune, 1, [this] { contactMade(); }};
+        if (clock_.openWindow()) return Interaction{"Align antenna", 0, PuzzleKind::Tune, 1, [this] { story_.contactMade(); }};
         int w = clock_.nextWindow();
-        return Interaction{"Wait for Hour " + std::to_string(w ? w : 24), 0, PuzzleKind::None, 0, [this] { waitForWindow(); }};
+        return Interaction{"Wait for Hour " + std::to_string(w ? w : 24), 0, PuzzleKind::None, 0, [this] { story_.waitForWindow(); }};
     }
     if (n == "Supply Pod") {
-        if (flags_.podOpened) return inspect("Supply Pod", "ins_pod_done");
-        return Interaction{"Open the supply pod", 1.5f, PuzzleKind::None, 0, [this] { openPod(); }};
+        if (story_.flags().podOpened) return inspect("Supply Pod", "ins_pod_done");
+        return Interaction{"Open the supply pod", 1.5f, PuzzleKind::None, 0, [this] { story_.openPod(); }};
     }
     if (n == "Purifier Plot") {
         if (colony_.system("purifier")->built()) return inspect("Purifier", "ins_purifier", {fmt0(colony_.bar(Bar::Water).value())});
         if (purifierReady() && colony_.crew()[1].job() != "purifier")
-            return Interaction{"Build the purifier", 0, PuzzleKind::Pipe, 0, [this] { buildPurifier(true); }};
+            return Interaction{"Build the purifier", 0, PuzzleKind::Pipe, 0, [this] { story_.buildPurifier(true); }};
         return inspect("Purifier Plot", "ins_plot_needs", {std::to_string(stock_.ice()), std::to_string(stock_.scrap()), std::to_string(stock_.cables())});
     }
     if (n == "Planter") {
         if (!colony_.system("greenhouse")->built()) {
             if (greenhouseReady() && colony_.crew()[2].job() != "greenhouse")
-                return Interaction{"Plant the greenhouse", 0, PuzzleKind::Wire, 0, [this] { buildGreenhouse(true); }};
+                return Interaction{"Plant the greenhouse", 0, PuzzleKind::Wire, 0, [this] { story_.buildGreenhouse(true); }};
             return inspect("Planters", "ins_planter_needs", {has("Seeds") ? "have" : "missing", std::to_string(stock_.scrap()), std::to_string(stock_.cables())});
         }
-        if (flags_.contact && !flags_.greenhouseCovered && !flags_.stormPassed && colony_.crew()[2].job() != "cover")
-            return Interaction{"Cover the greenhouse", 2.0f, PuzzleKind::None, 0, [this] { coverGreenhouse(true); }};
+        if (story_.flags().contact && !story_.flags().greenhouseCovered && !story_.flags().stormPassed && colony_.crew()[2].job() != "cover")
+            return Interaction{"Cover the greenhouse", 2.0f, PuzzleKind::None, 0, [this] { story_.coverGreenhouse(true); }};
         int grow = colony_.greenhouseGrow(), need = bal_.geti("greenhouse_grow_hours");
         return inspect("Greenhouse", "ins_greenhouse", {grow >= need ? "Ready to eat." : std::to_string(need - grow) + " hours until the first harvest."});
     }
@@ -286,19 +286,19 @@ std::optional<Interaction> Session::actionAt(IVec t) {
         for (size_t i = 0; i < world_.bracePoints().size(); ++i)
             if (world_.bracePoints()[i] == t) index = static_cast<int>(i);
         if (index < 0) return std::nullopt;
-        if (braced_[index]) return inspect("Brace", "ins_brace_done");
-        if (stock_.scrap() >= 2) return Interaction{"Place a brace", 2.0f, PuzzleKind::None, 0, [this, index] { placeBrace(index, true); }};
+        if (story_.braces()[index]) return inspect("Brace", "ins_brace_done");
+        if (stock_.scrap() >= 2) return Interaction{"Place a brace", 2.0f, PuzzleKind::None, 0, [this, index] { story_.placeBrace(index, true); }};
         return inspect("Brace Point", "ins_brace_need", {std::to_string(stock_.scrap())});
     }
     if (n == "Reactor Hatch") return cutAction("Cut the hatch open", [this] {
-        flags_.hatchCut = true;
+        story_.flags().hatchCut = true;
         for (const IVec& h : world_.reactorHatch()) world_.clearSolid(h.x, h.y);
         toast("REACTOR ROOM OPEN");
         message("Radiation inside. Move fast.", Tone::Warn);
     });
     if (n == "Reactor") {
-        if (flags_.reactorOn) return inspect("Reactor", "ins_reactor_on");
-        if (colony_.mainPowerOut() || flags_.stormWarned)
+        if (story_.flags().reactorOn) return inspect("Reactor", "ins_reactor_on");
+        if (colony_.mainPowerOut() || story_.flags().stormWarned)
             return Interaction{reactorLabel(2), 0, PuzzleKind::None, 0, [this] { emit(EventType::OpenReactorConfirm); }};
         return inspect("Reactor", "ins_reactor_cold");
     }
@@ -308,9 +308,9 @@ std::optional<Interaction> Session::actionAt(IVec t) {
         for (size_t i = 0; i < world_.padDebris().size(); ++i)
             if (world_.padDebris()[i] == t) index = static_cast<int>(i);
         return cutAction("Cut the debris", [this, index, t] {
-            if (index >= 0) padCleared_[index] = true;
+            if (index >= 0) story_.padCleared()[index] = true;
             world_.clearSolid(t.x, t.y);
-            toast("PAD CLEARED " + std::to_string(std::count(padCleared_.begin(), padCleared_.end(), true)) + "/3");
+            toast("PAD CLEARED " + std::to_string(std::count(story_.padCleared().begin(), story_.padCleared().end(), true)) + "/3");
         });
     }
     if (n == "Light Mount") {
@@ -318,10 +318,10 @@ std::optional<Interaction> Session::actionAt(IVec t) {
         for (size_t i = 0; i < world_.lightMounts().size(); ++i)
             if (world_.lightMounts()[i] == t) index = static_cast<int>(i);
         if (index < 0) return std::nullopt;
-        if (lit_[index]) return inspect("Landing light", "ins_mount_done");
+        if (story_.lights()[index]) return inspect("Landing light", "ins_mount_done");
         if (stock_.cables() >= 1) return Interaction{"Place a landing light", 1.5f, PuzzleKind::None, 0, [this, index] {
                                                  stock_.addCables(-1);
-                                                 lit_[index] = true;
+                                                 story_.lights()[index] = true;
                                                  sound("hum");
                                                  toast("LANDING LIGHTS " + std::to_string(lightsPlaced()) + "/6");
                                              }};
@@ -330,13 +330,13 @@ std::optional<Interaction> Session::actionAt(IVec t) {
     if (n == "Beacon Site") {
         if (!colony_.system("beacon")->built()) {
             if (beaconReady()) return Interaction{"Build the beacon", 0, PuzzleKind::Wire, 1, [this] {
-                                                      startPuzzle(PuzzleKind::Sequence, 1, [this] { buildBeacon(); }, "Calibrate the beacon");
+                                                      startPuzzle(PuzzleKind::Sequence, 1, [this] { story_.buildBeacon(); }, "Calibrate the beacon");
                                                   }};
             return inspect("Beacon Site", "ins_beacon_needs", {has("Nav computer") ? "have" : "missing", std::to_string(stock_.scrap()), std::to_string(stock_.cables())});
         }
-        if (clock_.hour() >= 70 && !flags_.shuttleGuided && !hanaCanGuide() && colony_.isOn("beacon"))
+        if (clock_.hour() >= 70 && !story_.flags().shuttleGuided && !hanaCanGuide() && colony_.isOn("beacon"))
             return Interaction{"Guide the shuttle", 0, PuzzleKind::Tune, 2, [this] {
-                                   flags_.shuttleGuided = true;
+                                   story_.flags().shuttleGuided = true;
                                    toast("SHUTTLE ON THE GLIDE PATH");
                                    say("voss_glide_path");
                                }};
@@ -347,9 +347,9 @@ std::optional<Interaction> Session::actionAt(IVec t) {
         return inspect("O2 Plant", "ins_o2", {fmt0(colony_.bar(Bar::Oxygen).value()), colony_.leakSealed() ? "" : "A leak is hissing at the west end of the room."});
     if (n == "Empty Bed") return inspect("Bed", "ins_bed");
     if (n == "Water Barrels") {
-        if (!flags_.waterReserve)
+        if (!story_.flags().waterReserve)
             return Interaction{"Open the emergency water", 1.0f, PuzzleKind::None, 0, [this] {
-                                   flags_.waterReserve = true;
+                                   story_.flags().waterReserve = true;
                                    colony_.bar(Bar::Water) += bal_.get("water_reserve");
                                    toast("WATER +" + fmt0(bal_.get("water_reserve")));
                                    say("ins_water_reserve");

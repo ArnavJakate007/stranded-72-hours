@@ -106,12 +106,12 @@ public:
     int ice() const { return stock_.ice(); }
     bool hasTool(const std::string& t) const { return stock_.hasTool(t); }
     const std::set<std::string>& storyItems() const { return stock_.storyItems(); }
-    const StoryFlags& flags() const { return flags_; }
-    const std::vector<bool>& braces() const { return braced_; }
-    const std::vector<bool>& lights() const { return lit_; }
-    const std::vector<bool>& padCleared() const { return padCleared_; }
+    const StoryFlags& flags() const { return story_.flags(); }
+    const std::vector<bool>& braces() const { return story_.braces(); }
+    const std::vector<bool>& lights() const { return story_.lights(); }
+    const std::vector<bool>& padCleared() const { return story_.padCleared(); }
     int lightsPlaced() const;
-    int stormWarningHour() const { return flags_.report32 && !flags_.report32Met ? 47 : 44; }
+    int stormWarningHour() const { return story_.stormWarningHour(); }
     const Zone* currentZone() const { return zone_; }
     bool outside() const { return world_.roomAt(player_.tile().x, player_.tile().y) == "out"; }
     bool heavyLoad() const { return stock_.heavyLoad(); }
@@ -141,7 +141,7 @@ public:
 
     // Test hooks used only by the automated smoke test and the self-test.
     void debugTeleport(IVec t) { player_.teleport(t); player_.setWasInside(world_.roomAt(t.x, t.y) != "out"); zone_ = nullptr; }
-    void debugRestorePower() { restorePower(); }
+    void debugRestorePower() { story_.restorePower(); }
     void debugSkipTo(float hour);
 
 private:
@@ -165,7 +165,6 @@ private:
     void say(const std::string& id, const std::vector<std::string>& args = {}) { dialogue_.say(id, args); }
 
     void tickHour(int hour);
-    void checkActs();
     void updatePlayer(float dt, std::optional<Dir> heldDir, bool uiBlocking);
     bool tryStep(Dir d, bool forced);
     void onArrive();
@@ -177,29 +176,6 @@ private:
     void finishRescue();
     void recomputeUnits();
     void addTrust(int weight, bool byCrew);
-
-    // story actions
-    void restorePower();
-    void sealLeak(bool byKiran);
-    void buildTransmitter(bool byKiran);
-    void freeHana();
-    void deliverHana();
-    void giveKit();
-    void placeAntenna();
-    void waitForWindow();
-    void contactMade();
-    void openPod();
-    void buildPurifier(bool byKiran);
-    void buildGreenhouse(bool byKiran);
-    void coverGreenhouse(bool byKiran);
-    void placeBrace(int index, bool byKiran);
-    void installCoil();
-    void restartReactor(const std::string& byWho);
-    void repairNext(bool byKiran);
-    void stormHits();
-    void stormEnds();
-    void statusReport(int hour);
-    void buildBeacon();
     void openTalk(int crewIndex);
     void assignJob(CrewMember& c, const std::string& job);
     void jobFinished(CrewMember& c, const std::string& job);
@@ -218,8 +194,7 @@ private:
     QuestLog quests_;
     Pathfinder pathfinder_;
     Stockpile stock_;
-    StoryFlags flags_;
-    std::vector<bool> braced_, lit_, padCleared_;
+    StoryDirector story_;
     const Zone* zone_ = nullptr;
     std::optional<Hold> hold_;
     PuzzleKind pendingPuzzle_ = PuzzleKind::None;
@@ -229,7 +204,6 @@ private:
     std::deque<SessionEvent> events_;
     bool ended_ = false;
     EndSummary summary_;
-    int contactHour_ = 0;
     Rng rng_{777};
     std::set<std::string> weakWarned_;           // crew already warned about low health
     std::map<std::string, int> puzzleFails_;     // failures per repair, for the easier retry

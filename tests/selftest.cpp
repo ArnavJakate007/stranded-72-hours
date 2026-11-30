@@ -241,11 +241,17 @@ int main() {
         r2.debugRestorePower();
         auto use2 = [&](IVec t) { if (auto a = r2.actionAt(t)) if (a->run) a->run(); };
         use2({66, 44});   // Scrap
+        use2({70, 58});   // Scrap
+        use2({64, 55});   // Scrap (3 total: placing a brace below costs 2, leaving a surplus to check)
         use2({72, 62});   // Cables
+        use2({22, 52});   // Cables (2 total: placing a light below costs 1, leaving a surplus to check)
         use2({22, 48});   // Ice
         use2({55, 37});   // Storage shelf: first use grants the Cutter tool
         use2({80, 56});   // Thermal layer
         use2({5, 59});    // Flight recorder (story item)
+        use2(r2.world().bracePoints()[0]);     // StoryDirector-owned: a brace placed
+        use2(r2.world().lightMounts()[0]);     // StoryDirector-owned: a landing light lit
+        use2(r2.world().reactorHatch()[0]);    // StoryDirector-owned: hatchCut flag set (needs the Cutter, already taken above)
         SaveData snap2 = r2.snapshot();
 
         Session r3(data);
@@ -260,6 +266,9 @@ int main() {
         for (const auto& it : r2.items()) if (it.taken) ++takenBefore;
         for (const auto& it : r3.items()) if (it.taken) ++takenAfter;
         CHECK(takenBefore == takenAfter && takenBefore > 0, "taken-item flags round-trip through save/load");
+        CHECK(r3.braces()[0] == r2.braces()[0] && r3.braces()[0], "StoryDirector: a placed brace round-trips through save/load");
+        CHECK(r3.lights()[0] == r2.lights()[0] && r3.lights()[0], "StoryDirector: a lit landing light round-trips through save/load");
+        CHECK(r3.flags().hatchCut == r2.flags().hatchCut && r3.flags().hatchCut, "StoryDirector: a StoryFlags bit (hatchCut) round-trips through save/load");
     }
 
     std::puts("Quest chain, played through the real rules");

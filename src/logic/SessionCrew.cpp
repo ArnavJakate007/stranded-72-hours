@@ -12,7 +12,7 @@ using namespace session_detail;
 void Session::recomputeUnits() {
     int units = 0;
     if (colony_.powered() && !colony_.mainPowerOut())
-        units = bal_.geti("units_after_t1") + (flags_.generator ? 1 : 0) + (flags_.coilInstalled ? 2 : 0) + (flags_.reactorOn ? 1 : 0);
+        units = bal_.geti("units_after_t1") + (story_.flags().generator ? 1 : 0) + (story_.flags().coilInstalled ? 2 : 0) + (story_.flags().reactorOn ? 1 : 0);
     colony_.setPowerUnits(std::min(6, units));
 }
 
@@ -39,19 +39,19 @@ void Session::toggleSystem(const std::string& id) {
     sound("hum");
     message(s->name() + " online.", Tone::Good);
     emit(EventType::Flash, id);
-    if (id == "oxygen" && !flags_.oxygenOnce) {
-        flags_.oxygenOnce = true;
+    if (id == "oxygen" && !story_.flags().oxygenOnce) {
+        story_.flags().oxygenOnce = true;
         if (!colony_.leakSealed()) say("arjun_leak_hint");
     }
-    if (id == "purifier") flags_.purifierOnce = true;
+    if (id == "purifier") story_.flags().purifierOnce = true;
     if (data_.dialogue.has("on_" + id)) dialogue_.sayOnce("on_" + id);
 }
 
 std::vector<std::pair<std::string, std::string>> Session::tasksFor(const CrewMember& c) const {
     std::vector<std::pair<std::string, std::string>> out;
     if (!c.idle()) return out;
-    bool reactorJob = !flags_.reactorOn && (colony_.mainPowerOut() || flags_.stormWarned) && flags_.hatchCut;
-    bool freeBrace = std::count(braced_.begin(), braced_.end(), false) > 0 && stock_.scrap() >= 2 && flags_.contact;
+    bool reactorJob = !story_.flags().reactorOn && (colony_.mainPowerOut() || story_.flags().stormWarned) && story_.flags().hatchCut;
+    bool freeBrace = std::count(story_.braces().begin(), story_.braces().end(), false) > 0 && stock_.scrap() >= 2 && story_.flags().contact;
     if (c.id() == "arjun") {
         if (has("Sealant") && !colony_.leakSealed()) out.push_back({"Seal the oxygen leak (2h)", "leak"});
         if (purifierReady() && !colony_.system("purifier")->built()) out.push_back({"Build the purifier (2h)", "purifier"});
@@ -66,13 +66,13 @@ std::vector<std::pair<std::string, std::string>> Session::tasksFor(const CrewMem
     }
     if (c.id() == "elena") {
         if (greenhouseReady() && !colony_.system("greenhouse")->built()) out.push_back({"Plant the greenhouse (2h)", "greenhouse"});
-        if (colony_.system("greenhouse")->built() && flags_.contact && !flags_.greenhouseCovered && !flags_.stormPassed)
+        if (colony_.system("greenhouse")->built() && story_.flags().contact && !story_.flags().greenhouseCovered && !story_.flags().stormPassed)
             out.push_back({"Cover the greenhouse (2h)", "cover"});
         if (reactorJob) out.push_back({reactorLabel(4), "reactor"});
     }
-    if (c.id() == "hana" && flags_.contact) {
-        if (!flags_.hanaPlotted) out.push_back({"Plot the shuttle's descent (2h)", "plot"});
-        if (colony_.system("greenhouse")->built() && !flags_.greenhouseCovered && !flags_.stormPassed) out.push_back({"Cover the greenhouse (4h)", "cover"});
+    if (c.id() == "hana" && story_.flags().contact) {
+        if (!story_.flags().hanaPlotted) out.push_back({"Plot the shuttle's descent (2h)", "plot"});
+        if (colony_.system("greenhouse")->built() && !story_.flags().greenhouseCovered && !story_.flags().stormPassed) out.push_back({"Cover the greenhouse (4h)", "cover"});
     }
     return out;
 }
@@ -96,29 +96,29 @@ void Session::jobFinished(CrewMember& c, const std::string& job) {
         return;
     }
     if (job == "leak") {
-        sealLeak(false);
+        story_.sealLeak(false);
         say("arjun_leak_done");
     } else if (job == "tx") {
-        if (transmitterReadyToBuild()) buildTransmitter(false);
+        if (transmitterReadyToBuild()) story_.buildTransmitter(false);
         else message("Maya could not finish: some parts are missing.", Tone::Warn);
     } else if (job == "purifier") {
-        if (purifierReady()) buildPurifier(false);
+        if (purifierReady()) story_.buildPurifier(false);
         else message("Arjun could not finish the purifier: materials are missing.", Tone::Warn);
     } else if (job == "greenhouse") {
-        if (greenhouseReady()) buildGreenhouse(false);
+        if (greenhouseReady()) story_.buildGreenhouse(false);
         else message("Elena could not plant: materials are missing.", Tone::Warn);
     } else if (job == "cover") {
-        coverGreenhouse(false);
+        story_.coverGreenhouse(false);
     } else if (job == "brace") {
-        for (size_t i = 0; i < braced_.size(); ++i)
-            if (!braced_[i]) {
-                placeBrace(static_cast<int>(i), false);
+        for (size_t i = 0; i < story_.braces().size(); ++i)
+            if (!story_.braces()[i]) {
+                story_.placeBrace(static_cast<int>(i), false);
                 break;
             }
     } else if (job == "repair") {
-        repairNext(false);
+        story_.repairNext(false);
     } else if (job == "plot") {
-        flags_.hanaPlotted = true;
+        story_.flags().hanaPlotted = true;
         addTrust(2, true);
         say("hana_plotted");
     } else if (job == "reactor") {
@@ -133,7 +133,7 @@ void Session::jobFinished(CrewMember& c, const std::string& job) {
             say("reactor_crew_lost", {c.name()});
         }
         addTrust(3, true);
-        restartReactor(c.id());
+        story_.restartReactor(c.id());
     }
 }
 
@@ -172,7 +172,7 @@ std::vector<TalkOption> Session::talkOptions(int crewIndex) {
         out.push_back({t.first, [this, c, job] { assignJob(*c, job); }});
     }
     if (c->id() == "elena" && has("Trauma kit") && (hana().state() == CrewState::Injured || hana().state() == CrewState::Recovering))
-        out.push_back({"Give trauma kit", [this] { giveKit(); }});
+        out.push_back({"Give trauma kit", [this] { story_.giveKit(); }});
     out.push_back({"Talk", [this, c] { say("talk_" + c->id() + (c->state() == CrewState::Working ? "_work" : "_idle")); }});
     out.push_back({"Leave", [this] { sound("click"); }});
     return out;
@@ -180,7 +180,7 @@ std::vector<TalkOption> Session::talkOptions(int crewIndex) {
 
 std::vector<TalkOption> Session::reactorConfirmOptions() {
     std::vector<TalkOption> out;
-    out.push_back({reactorLabel(2), [this] { startPuzzle(PuzzleKind::Sequence, 2, [this] { restartReactor("kiran"); }, reactorLabel(2), 30); }});
+    out.push_back({reactorLabel(2), [this] { startPuzzle(PuzzleKind::Sequence, 2, [this] { story_.restartReactor("kiran"); }, reactorLabel(2), 30); }});
     out.push_back({"Not yet", [this] { sound("click"); }});
     return out;
 }

@@ -13,7 +13,18 @@ Session::Session(const DataStore& data)
       dialogue_(data.dialogue), pathfinder_(World::W, World::H),
       stock_(data, player_,
              Narrator{[this](const std::string& s) { sound(s); }, [this](const std::string& s) { toast(s); },
-                      [this](const std::string& s, Tone t) { message(s, t); }, [this](const std::string& s, const std::vector<std::string>& args) { say(s, args); }}) {
+                      [this](const std::string& s, Tone t) { message(s, t); }, [this](const std::string& s, const std::vector<std::string>& args) { say(s, args); }}),
+      story_(colony_, world_, player_, clock_, pathfinder_, stock_, dialogue_, bal_,
+             StoryDirector::Callbacks{
+                 Narrator{[this](const std::string& s) { sound(s); }, [this](const std::string& s) { toast(s); },
+                          [this](const std::string& s, Tone t) { message(s, t); }, [this](const std::string& s, const std::vector<std::string>& args) { say(s, args); }},
+                 [this](EventType type, const std::string& text, Tone tone, int value, const std::string& text2) { emit(type, text, tone, value, text2); },
+                 [this] { recomputeUnits(); },
+                 [this](int weight, bool byCrew) { addTrust(weight, byCrew); },
+                 [this](float amount, const std::string& why) { hurtKiran(amount, why); },
+                 [this](IVec a, IVec b) { return canMove(a, b); },
+                 [this](int h) { tickHour(h); },
+                 [this] { return ended_; }}) {
     newRun();
 }
 
@@ -28,10 +39,7 @@ void Session::resetCore() {
     weakWarned_.clear();
     puzzleFails_.clear();
     stock_.reset();
-    flags_ = StoryFlags{};
-    braced_.assign(world_.bracePoints().size(), false);
-    lit_.assign(world_.lightMounts().size(), false);
-    padCleared_.assign(world_.padDebris().size(), false);
+    story_.reset();
     zone_ = nullptr;
     hold_.reset();
     pendingPuzzle_ = PuzzleKind::None;
@@ -39,7 +47,6 @@ void Session::resetCore() {
     events_.clear();
     ended_ = false;
     summary_ = EndSummary{};
-    contactHour_ = 0;
     buildQuests();
 }
 
@@ -51,12 +58,13 @@ void Session::newRun() {
     emit(EventType::SaveGame);
 }
 
-int Session::lightsPlaced() const { return static_cast<int>(std::count(lit_.begin(), lit_.end(), true)); }
+int Session::lightsPlaced() const { return story_.lightsPlaced(); }
+int Session::reportTarget() const { return story_.reportTarget(); }
 
 // Hana can talk the shuttle down only if she is alive, back at the base, and has plotted the descent.
 bool Session::hanaCanGuide() const {
     const CrewMember& h = hana();
-    return h.alive() && h.state() != CrewState::Missing && h.state() != CrewState::Following && flags_.hanaPlotted;
+    return h.alive() && h.state() != CrewState::Missing && h.state() != CrewState::Following && story_.flags().hanaPlotted;
 }
 
 void Session::debugSkipTo(float hour) {
@@ -65,7 +73,7 @@ void Session::debugSkipTo(float hour) {
         tickHour(h);
         if (ended_) return;
     }
-    checkActs();
+    story_.checkActs();
 }
 
 // ---------------------------------------------------------------- events
@@ -95,8 +103,8 @@ void Session::update(float dt, std::optional<Dir> heldDir, bool acceptHeld, bool
         // standing still outside slowly uses air too (not during puzzles, panels or dialogue)
         if (outside() && clock_.running() && !player_.moving() && player_.path().empty() && !uiBlocking) {
             player_.setSuit(player_.suit() - (clock_.hour() - before) * bal_.get("idle_suit_per_hour"));
-            if (player_.suit() <= bal_.get("suit_warning") && !flags_.suitWarned) {
-                flags_.suitWarned = true;
+            if (player_.suit() <= bal_.get("suit_warning") && !story_.flags().suitWarned) {
+                story_.flags().suitWarned = true;
                 sound("alarm");
                 message("Suit oxygen at 30. Head back to the base.", Tone::Bad);
             }
@@ -107,7 +115,7 @@ void Session::update(float dt, std::optional<Dir> heldDir, bool acceptHeld, bool
         }
     }
     if (paused) return;
-    checkActs();
+    story_.checkActs();
     if (hold_) {
         IVec f = player_.front();
         if (f != hold_->target || player_.moving() || (!hold_->automatic && !acceptHeld) || uiBlocking) {
@@ -128,15 +136,6 @@ void Session::update(float dt, std::optional<Dir> heldDir, bool acceptHeld, bool
             const Dir dirs[4] = {Dir::Up, Dir::Down, Dir::Left, Dir::Right};
             c.face(dirs[rng_.range(0, 4)]);
         }
-}
-
-void Session::checkActs() {
-    if (!flags_.act3 && flags_.contact && clock_.hour() >= GameClock::ACT3_HOUR) {
-        flags_.act3 = true;
-        emit(EventType::ActBanner, "ACT 3", Tone::Info, 0, "HOLDING ON");
-        say("maya_act3");
-        emit(EventType::SaveGame);
-    }
 }
 
 void Session::updatePlayer(float dt, std::optional<Dir> heldDir, bool blocked) {
@@ -218,8 +217,8 @@ bool Session::tryStep(Dir d, bool forced) {
 
 void Session::hurtKiran(float amount, const std::string& why) {
     player_.setHealth(player_.health() - amount);
-    if (player_.health() <= 30 && !flags_.healthWarned) {
-        flags_.healthWarned = true;
+    if (player_.health() <= 30 && !story_.flags().healthWarned) {
+        story_.flags().healthWarned = true;
         sound("alarm");
         message("Kiran's health is low. Rest in the base with MEDICAL on.", Tone::Bad);
     }
@@ -254,8 +253,8 @@ void Session::onArrive() {
             hurtKiran(bal_.get("radiation_per_step"), "Radiation from the reactor.");
             if (ended_) return;
         }
-        if (player_.suit() <= bal_.get("suit_warning") && !flags_.suitWarned) {
-            flags_.suitWarned = true;
+        if (player_.suit() <= bal_.get("suit_warning") && !story_.flags().suitWarned) {
+            story_.flags().suitWarned = true;
             sound("alarm");
             message("Suit oxygen at 30. Head back to the base.", Tone::Bad);
         }
@@ -266,14 +265,14 @@ void Session::onArrive() {
     } else {
         if (!player_.wasInside()) {
             player_.setSuit(player_.suitMax());
-            flags_.suitWarned = false;
+            story_.flags().suitWarned = false;
             toast("SUIT REFILLED");
             zone_ = nullptr;
             auto stored = player_.carry().takeAllExcept([](const std::string& n) { return n == "Transmitter" || n == "Generator coil"; });
             for (const std::string& n : stored) stock_.addCargo(n);
             if (!stored.empty()) message("Stored in base cargo: " + joinList(stored) + ".", Tone::Good);
         }
-        if (hana().state() == CrewState::Following && world_.roomAt(t.x, t.y) == "medical") deliverHana();
+        if (hana().state() == CrewState::Following && world_.roomAt(t.x, t.y) == "medical") story_.deliverHana();
     }
     player_.setWasInside(inside);
 }

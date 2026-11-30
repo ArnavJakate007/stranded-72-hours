@@ -26,7 +26,7 @@ SaveData Session::snapshot() const {
     d.setNum("transmitter", colony_.transmitter());
     d.setNum("kiran_health", player_.health());
     d.setNum("suit_max", player_.suitMax());
-    d.setNum("contact_hour", static_cast<float>(contactHour_));
+    d.setNum("contact_hour", static_cast<float>(story_.contactHour()));
     d.set("damaged", joinList(std::vector<std::string>(colony_.damaged().begin(), colony_.damaged().end())));
     for (Bar b : {Bar::Oxygen, Bar::Warmth, Bar::Water, Bar::Food}) d.setNum(std::string("bar_") + barName(b), colony_.bar(b).value());
     for (const auto& s : colony_.systems()) {
@@ -52,9 +52,10 @@ SaveData Session::snapshot() const {
     for (size_t i = 0; i < stock_.items().size(); ++i)
         if (stock_.items()[i].taken) taken.push_back(std::to_string(i));
     d.set("items_taken", joinList(taken));
-    d.set("braced", bools(braced_));
-    d.set("lit", bools(lit_));
-    d.set("pad", bools(padCleared_));
+    d.set("braced", bools(story_.braces()));
+    d.set("lit", bools(story_.lights()));
+    d.set("pad", bools(story_.padCleared()));
+    const StoryFlags& flags_ = story_.flags();
     const std::vector<bool> f = {flags_.oxygenOnce, flags_.sealantTaken, flags_.transmitterTaken, flags_.antenna, flags_.contact, flags_.generator,
                                  flags_.act3, flags_.act4, flags_.podLanded, flags_.podOpened, flags_.purifierOnce, flags_.hatchCut,
                                  flags_.coilInstalled, flags_.greenhouseCovered, flags_.firstMeal, flags_.reactorOn, flags_.stormWarned,
@@ -80,18 +81,19 @@ void Session::loadFrom(const SaveData& d) {
     player_.setHealth(d.num("kiran_health", 100));
     player_.setSuitMax(d.num("suit_max", 100));
     player_.setSuit(player_.suitMax());
-    contactHour_ = static_cast<int>(d.num("contact_hour"));
+    story_.setContactHour(static_cast<int>(d.num("contact_hour")));
     std::vector<bool> f(25, false);
     readBools(d.get("flags"), f);
+    StoryFlags& flags_ = story_.flags();
     flags_.oxygenOnce = f[0]; flags_.sealantTaken = f[1]; flags_.transmitterTaken = f[2]; flags_.antenna = f[3]; flags_.contact = f[4];
     flags_.generator = f[5]; flags_.act3 = f[6]; flags_.act4 = f[7]; flags_.podLanded = f[8]; flags_.podOpened = f[9];
     flags_.purifierOnce = f[10]; flags_.hatchCut = f[11]; flags_.coilInstalled = f[12]; flags_.greenhouseCovered = f[13];
     flags_.firstMeal = f[14]; flags_.reactorOn = f[15]; flags_.stormWarned = f[16]; flags_.stormPassed = f[17];
     flags_.report32 = f[18]; flags_.report32Met = f[19]; flags_.report56 = f[20]; flags_.report56Met = f[21];
     flags_.shuttleGuided = f[22]; flags_.hanaPlotted = f[23]; flags_.waterReserve = f[24];
-    readBools(d.get("braced"), braced_);
-    readBools(d.get("lit"), lit_);
-    readBools(d.get("pad"), padCleared_);
+    readBools(d.get("braced"), story_.braces());
+    readBools(d.get("lit"), story_.lights());
+    readBools(d.get("pad"), story_.padCleared());
     for (Bar b : {Bar::Oxygen, Bar::Warmth, Bar::Water, Bar::Food}) colony_.bar(b).set(d.num(std::string("bar_") + barName(b), colony_.bar(b).value()));
     for (const auto& s : colony_.systems())
         if (d.get("sys_" + s->id() + "_built") == "1") colony_.build(s->id());
@@ -135,8 +137,8 @@ void Session::loadFrom(const SaveData& d) {
         for (const IVec& t : world_.debris()) world_.clearSolid(t.x, t.y);
     if (flags_.hatchCut)
         for (const IVec& t : world_.reactorHatch()) world_.clearSolid(t.x, t.y);
-    for (size_t i = 0; i < padCleared_.size(); ++i)
-        if (padCleared_[i]) world_.clearSolid(world_.padDebris()[i].x, world_.padDebris()[i].y);
+    for (size_t i = 0; i < story_.padCleared().size(); ++i)
+        if (story_.padCleared()[i]) world_.clearSolid(world_.padDebris()[i].x, world_.padDebris()[i].y);
     if (flags_.podLanded) world_.setSolidName(World::POD.x, World::POD.y, "Supply Pod");
     if (clock_.hour() >= GameClock::ACT4_HOUR) world_.openGate();
     int act = clock_.act();

@@ -146,6 +146,33 @@ int main() {
     CHECK(s.clock().hour() == 0.0f && s.colony().bar(Bar::Oxygen).value() == 60.0f, "state restored");
     saves.deleteSave();
 
+    std::puts("Save and load: Stockpile round-trip (non-trivial state, not just zeros)");
+    {
+        Session r2(data);
+        r2.debugRestorePower();
+        auto use2 = [&](IVec t) { if (auto a = r2.actionAt(t)) if (a->run) a->run(); };
+        use2({66, 44});   // Scrap
+        use2({72, 62});   // Cables
+        use2({22, 48});   // Ice
+        use2({55, 37});   // Storage shelf: first use grants the Cutter tool
+        use2({80, 56});   // Thermal layer
+        use2({5, 59});    // Flight recorder (story item)
+        SaveData snap2 = r2.snapshot();
+
+        Session r3(data);
+        r3.loadFrom(snap2);
+        CHECK(r3.scrap() == r2.scrap() && r3.scrap() > 0, "scrap round-trips through save/load");
+        CHECK(r3.cables() == r2.cables() && r3.cables() > 0, "cables round-trip through save/load");
+        CHECK(r3.ice() == r2.ice() && r3.ice() > 0, "ice round-trips through save/load");
+        CHECK(r3.hasTool("Cutter") && r3.hasTool("Thermal layer"), "tools round-trip through save/load");
+        CHECK(r3.storyItems().count("Flight recorder") > 0, "story items round-trip through save/load");
+        CHECK(r3.items().size() == r2.items().size(), "world item list round-trips (same size)");
+        int takenBefore = 0, takenAfter = 0;
+        for (const auto& it : r2.items()) if (it.taken) ++takenBefore;
+        for (const auto& it : r3.items()) if (it.taken) ++takenAfter;
+        CHECK(takenBefore == takenAfter && takenBefore > 0, "taken-item flags round-trip through save/load");
+    }
+
     std::puts("Quest chain, played through the real rules");
     s.newRun();
     CHECK(s.quests().currentIndex() == 0, "first goal is the power cell");

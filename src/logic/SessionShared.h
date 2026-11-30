@@ -35,15 +35,19 @@ inline std::string joinList(const std::vector<std::string>& v) {
 inline std::vector<std::string> splitList(const std::string& s) {
     std::vector<std::string> out;
     std::string cur;
+    auto push = [&] {
+        size_t start = cur.find_first_not_of(' ');   // joinList separates with ", ": drop that leading space
+        if (start != std::string::npos) out.push_back(cur.substr(start));
+    };
     for (char c : s) {
         if (c == ',') {
-            if (!cur.empty()) out.push_back(cur);
+            push();
             cur.clear();
         } else {
             cur += c;
         }
     }
-    if (!cur.empty()) out.push_back(cur);
+    push();
     return out;
 }
 

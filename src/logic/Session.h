@@ -143,6 +143,7 @@ public:
     void debugTeleport(IVec t) { player_.teleport(t); player_.setWasInside(world_.roomAt(t.x, t.y) != "out"); zone_ = nullptr; }
     void debugRestorePower() { story_.restorePower(); }
     void debugOpenGate() { world_.openGate(); }
+    void debugSetGrace(bool g) { story_.flags().grace = g; }
     void debugSkipTo(float hour);
 
 private:

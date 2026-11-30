@@ -259,6 +259,7 @@ int main() {
         use2(r2.world().lightMounts()[0]);     // StoryDirector-owned: a landing light lit
         use2(r2.world().reactorHatch()[0]);    // StoryDirector-owned: hatchCut flag set (needs the Cutter, already taken above)
         use2(r2.world().padDebris()[0]);       // StoryDirector-owned: a pad debris pile cleared (gate opened above so the action is available)
+        r2.debugSetGrace(true);                // the 2h grace window before an unrescued Hour-72 becomes F4
         SaveData snap2 = r2.snapshot();
 
         Session r3(data);
@@ -277,6 +278,7 @@ int main() {
         CHECK(r3.lights()[0] == r2.lights()[0] && r3.lights()[0], "StoryDirector: a lit landing light round-trips through save/load");
         CHECK(r3.flags().hatchCut == r2.flags().hatchCut && r3.flags().hatchCut, "StoryDirector: a StoryFlags bit (hatchCut) round-trips through save/load");
         CHECK(r3.padCleared()[0] == r2.padCleared()[0] && r3.padCleared()[0], "StoryDirector: a cleared pad debris pile round-trips through save/load");
+        CHECK(r3.flags().grace == r2.flags().grace && r3.flags().grace, "StoryDirector: the grace flag round-trips through save/load (a reload during the Hour-72 grace window must not fall through to F4)");
     }
 
     std::puts("Quest chain, played through the real rules");

@@ -60,7 +60,7 @@ SaveData Session::snapshot() const {
                                  flags_.act3, flags_.act4, flags_.podLanded, flags_.podOpened, flags_.purifierOnce, flags_.hatchCut,
                                  flags_.coilInstalled, flags_.greenhouseCovered, flags_.firstMeal, flags_.reactorOn, flags_.stormWarned,
                                  flags_.stormPassed, flags_.report32, flags_.report32Met, flags_.report56, flags_.report56Met,
-                                 flags_.shuttleGuided, flags_.hanaPlotted, flags_.waterReserve};
+                                 flags_.shuttleGuided, flags_.hanaPlotted, flags_.waterReserve, flags_.grace};
     d.set("flags", bools(f));
     return d;
 }
@@ -82,7 +82,7 @@ void Session::loadFrom(const SaveData& d) {
     player_.setSuitMax(d.num("suit_max", 100));
     player_.setSuit(player_.suitMax());
     story_.setContactHour(static_cast<int>(d.num("contact_hour")));
-    std::vector<bool> f(25, false);
+    std::vector<bool> f(26, false);
     readBools(d.get("flags"), f);
     StoryFlags& flags_ = story_.flags();
     flags_.oxygenOnce = f[0]; flags_.sealantTaken = f[1]; flags_.transmitterTaken = f[2]; flags_.antenna = f[3]; flags_.contact = f[4];
@@ -90,7 +90,7 @@ void Session::loadFrom(const SaveData& d) {
     flags_.purifierOnce = f[10]; flags_.hatchCut = f[11]; flags_.coilInstalled = f[12]; flags_.greenhouseCovered = f[13];
     flags_.firstMeal = f[14]; flags_.reactorOn = f[15]; flags_.stormWarned = f[16]; flags_.stormPassed = f[17];
     flags_.report32 = f[18]; flags_.report32Met = f[19]; flags_.report56 = f[20]; flags_.report56Met = f[21];
-    flags_.shuttleGuided = f[22]; flags_.hanaPlotted = f[23]; flags_.waterReserve = f[24];
+    flags_.shuttleGuided = f[22]; flags_.hanaPlotted = f[23]; flags_.waterReserve = f[24]; flags_.grace = f[25];
     readBools(d.get("braced"), story_.braces());
     readBools(d.get("lit"), story_.lights());
     readBools(d.get("pad"), story_.padCleared());

@@ -618,9 +618,9 @@ void WorldRenderer::drawLabels(Session& s, const LightMap& lights, const Cam& ca
             if (!cam.sees(x - 4, y - 4, 8, 8)) continue;
             float phase = std::fmod(t * 1.6f - static_cast<float>(i) * 0.35f, 1.0f);
             if (phase < 0) phase += 1.0f;
-            float size = 3.0f + (phase < 0.5f ? phase : 1.0f - phase) * 2.0f;   // a pulse travels along the trail
-            R(x - size / 2.0f - 1.0f, y - size / 2.0f - 1.0f, size + 2.0f, size + 2.0f, 0x000000, 150);   // dark halo for contrast on bright ground
-            R(x - size / 2.0f, y - size / 2.0f, size, size, 0xEF9F27, 255);
+            float size = 2.0f + (phase < 0.5f ? phase : 1.0f - phase) * 1.5f;   // a pulse travels along the trail
+            R(x - size / 2.0f - 0.5f, y - size / 2.0f - 0.5f, size + 1.0f, size + 1.0f, 0x000000, 90);   // thin halo, just enough contrast on bright ground
+            R(x - size / 2.0f, y - size / 2.0f, size, size, 0xEF9F27, 230);
         }
     }
     // bouncing marker over the current goal

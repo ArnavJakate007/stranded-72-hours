@@ -6,6 +6,14 @@
 namespace {
 Color stateColor(float v) { return v > 50 ? pal::Teal : v >= 25 ? pal::Amber : pal::Red; }
 const char* kSystems[] = {"oxygen", "medical", "heater", "comms", "greenhouse", "purifier", "beacon"};
+// A qualitative read on the hidden Trust Score: enough for the player to feel where they stand
+// without exposing the exact percent the endings are weighed against.
+const char* trustTierLabel(int pct, Color& outColor) {
+    if (pct < 34) { outColor = pal::Red; return "Strained"; }
+    if (pct < 67) { outColor = pal::Amber; return "Uncertain"; }
+    outColor = pal::TealHi;
+    return "Steady";
+}
 }  // namespace
 
 std::unique_ptr<Panel> Panel::create(const std::string& id, Session& s, const DataStore& data, const Texture2D& minimap) {
@@ -84,10 +92,13 @@ void CrewPanel::handle(Input::Act a) {
 }
 
 void CrewPanel::drawContent(float x, float y, float w, float h, float t, HitList& hits, const Hud& hud) {
+    Color trustColor;
+    const char* trustLabel = trustTierLabel(session_.colony().trustPercent(), trustColor);
+    Ui::text(std::string("Crew trust: ") + trustLabel, x + 10, y + 20, trustColor);
     const auto& crew = session_.colony().crew();
     for (int i = 0; i < 4; ++i) {
         const CrewMember& m = crew[i];
-        float ry = y + 24 + i * 38.0f;
+        float ry = y + 34 + i * 38.0f;
         if (row_ == i) {
             Ui::rect(x + 6, ry, w - 12, 36, pal::RowHi);
             Ui::brackets(x + 6, ry, w - 12, 36, t);

@@ -299,7 +299,7 @@ std::optional<Interaction> Session::actionAt(IVec t) {
     if (n == "Reactor") {
         if (flags_.reactorOn) return inspect("Reactor", "ins_reactor_on");
         if (colony_.mainPowerOut() || flags_.stormWarned)
-            return Interaction{"Restart the reactor", 0, PuzzleKind::Sequence, 2, [this] { restartReactor("kiran"); }, false, 30};
+            return Interaction{reactorLabel(2), 0, PuzzleKind::Sequence, 2, [this] { restartReactor("kiran"); }, false, 30};
         return inspect("Reactor", "ins_reactor_cold");
     }
     if (n == "Pad Debris") {
